@@ -83,10 +83,7 @@ const ProductCard = memo(({ product, onCardClick, language = 'ar' }: ProductCard
         <h3 className="product-card-name">{productName}</h3>
         <p className="product-card-price">{formatPrice(product.price, language)}</p>
         {product.show_weight !== false && product.weight && parseFloat(String(product.weight)) > 0 && (
-          <p
-            className="product-card-weight"
-            style={{ fontSize: '0.85rem', color: '#666', margin: '4px 0 0 0', fontWeight: '500' }}
-          >
+          <p className="product-card-weight">
             {language === 'ar' ? `الوزن: ${product.weight} جرام` : `Weight: ${product.weight}g`}
           </p>
         )}

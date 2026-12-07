@@ -199,21 +199,33 @@
 
 @media (max-width: 600px) {
   .skeleton-carousel-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 0 12px;
   }
 
-  .skeleton-carousel-card:nth-child(n + 2) {
+  .skeleton-carousel-card:nth-child(n + 3) {
     display: none;
   }
 
+  .skeleton-carousel-img {
+    height: 165px;
+  }
+
   .skeleton-grid {
-    grid-template-columns: 1fr;
-    gap: 16px;
-    padding: 0 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 0 12px;
   }
 
   .skeleton-card-img {
-    height: 240px;
+    height: 170px;
+  }
+}
+
+@media (max-width: 339px) {
+  .skeleton-grid {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -177,15 +177,7 @@ const ProductCollectionCard = memo(
           {product.show_weight !== false &&
             product.weight &&
             parseFloat(product.weight) > 0 && (
-              <p
-                className="product-collection-weight"
-                style={{
-                  fontSize: "0.9rem",
-                  color: "#666",
-                  margin: "4px 0 0 0",
-                  fontWeight: "500",
-                }}
-              >
+              <p className="product-collection-weight">
                 {language === "ar"
                   ? `الوزن: ${product.weight} جرام`
                   : `Weight: ${product.weight}g`}

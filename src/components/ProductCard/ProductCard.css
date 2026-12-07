@@ -78,6 +78,13 @@
   margin: 0;
 }
 
+.product-card-weight {
+  font-size: 0.85rem;
+  color: #666;
+  margin: 4px 0 0 0;
+  font-weight: 500;
+}
+
 /* Entrance animation */
 @keyframes fadeIn {
   from {
@@ -111,11 +118,33 @@
 
 @media (max-width: 600px) {
   .product-card-image-container {
-    height: 200px;
+    height: 165px;
+  }
+
+  @supports (aspect-ratio: 1 / 1) {
+    .product-card-image-container {
+      height: auto;
+      aspect-ratio: 1 / 1;
+    }
   }
 
   .product-card-content {
-    padding: 1rem;
+    padding: 0.65rem;
+  }
+
+  .product-card-name {
+    font-size: 0.92rem;
+    margin-bottom: 0.35rem;
+    line-height: 1.3;
+  }
+
+  .product-card-price {
+    font-size: 1.05rem;
+  }
+
+  .product-card-weight {
+    font-size: 0.74rem;
+    margin-top: 2px;
   }
 }
 

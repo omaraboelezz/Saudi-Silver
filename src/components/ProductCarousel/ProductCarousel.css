@@ -155,8 +155,12 @@
     margin-bottom: 1.5rem;
   }
 
+  .product-carousel {
+    gap: 0.75rem;
+  }
+
   .carousel-card-wrapper {
-    width: min(260px, 75vw);
+    width: clamp(150px, 46vw, 220px);
   }
 
   .carousel-button {
