@@ -422,4 +422,32 @@
     padding: 0.6rem 0.875rem;
     font-size: 0.8rem;
   }
+
+  [dir="rtl"] .product-collection-name {
+    font-size: 17px;
+  }
+
+  [dir="rtl"] .product-collection-short-description {
+    font-size: 14px;
+  }
+
+  [dir="rtl"] .product-collection-price {
+    font-size: 20px;
+  }
+
+  [dir="rtl"] .contact-to-buy-button,
+  [dir="rtl"] .add-to-cart-button {
+    font-size: 14px;
+    padding: 10px 12px;
+  }
+
+  [dir="rtl"] .product-badge {
+    font-size: 12px;
+    padding: 5px 12px;
+  }
+
+  [dir="rtl"] .stock-indicator {
+    font-size: 12px;
+    padding: 5px 12px;
+  }
 }

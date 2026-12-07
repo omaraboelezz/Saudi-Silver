@@ -1,5 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useCart } from "../../context/CartContext";
+import { fetchProducts } from "../../utils/api";
+import { writeCache } from "../../utils/storeCache";
+import {
+  getImageUrl,
+  handleImageError,
+  getProductName,
+  formatPrice,
+} from "../../utils/productHelpers";
 import {
   FaWhatsapp,
   FaTrash,
@@ -12,8 +20,8 @@ import translations from "../CartModal/translate.json";
 
 export interface Product {
   id: number | string;
-  name: string;
-  price: number;
+  name?: string;
+  price?: number;
   image?: string;
   image_file?: string;
   image_url?: string;
@@ -42,97 +50,45 @@ const CartModal: React.FC<CartModalProps> = ({
     removeEntireItem,
     cleanupDeletedProducts,
   } = useCart();
-  const [validatedItems, setValidatedItems] = useState<any[]>([]);
+  const [serverProductsMap, setServerProductsMap] = useState<Map<string, any> | null>(null);
+  const cartItemsRef = useRef(cartItems);
+  cartItemsRef.current = cartItems;
 
   useEffect(() => {
-    if (isOpen) {
-      if (cartItems.length > 0) {
-        validateCartItems();
-      } else {
-        setValidatedItems([]);
-      }
-    }
-  }, [isOpen, cartItems]);
+    if (!isOpen || cartItemsRef.current.length === 0) return;
 
-  const validateCartItems = async () => {
-    try {
-      const response = await fetch(
-        "https://omarawad9.pythonanywhere.com/api/products/",
-      );
-      const existingProducts = await response.json();
-      const existingMap = new Map(existingProducts.map((p: any) => [p.id, p]));
-      const validated = cartItems.map((item) => {
-        const freshProduct = existingMap.get(item.id);
-        if (!freshProduct) {
-          return { ...item, isDeleted: true };
-        }
-        return { ...item, ...freshProduct, isDeleted: false };
+    const controller = new AbortController();
+
+    fetchProducts({ signal: controller.signal })
+      .then((existingProducts) => {
+        if (controller.signal.aborted || !Array.isArray(existingProducts)) return;
+        writeCache("products", existingProducts);
+        setServerProductsMap(
+          new Map(existingProducts.map((p: any) => [String(p.id), p])),
+        );
+      })
+      .catch(() => {
+        // Keep existing cart items intact on network/API failure
       });
 
-      setValidatedItems(validated);
-    } catch (error) {
-      setValidatedItems(cartItems);
-    }
-  };
+    return () => controller.abort();
+  }, [isOpen]);
 
-  const texts: Record<
-    string,
-    {
-      shoppingCart: string;
-      item: string;
-      items: string;
-      cartEmpty: string;
-      nothingAdded: string;
-      total: string;
-      connectToBuy: string;
-      removeFromCart: string;
-      closeCart: string;
-      whatsappMessage: string;
-      productDeleted: string;
-      cleanDeletedItems: string;
-    }
-  > = {
-    ar: {
-      shoppingCart: "سلة التسوق",
-      item: "عنصر",
-      items: "عناصر",
-      cartEmpty: "سلة التسوق فارغة",
-      nothingAdded: "يبدو أنك لم تضف أي شيء بعد.",
-      total: "الإجمالي:",
-      connectToBuy: "اطلب عبر واتساب",
-      removeFromCart: "إزالة من السلة",
-      closeCart: "إغلاق السلة",
-      whatsappMessage: "مرحباً، أود طلب العناصر التالية من ALHUSSIENY:",
-      productDeleted: "هذا المنتج تم حذفه",
-      cleanDeletedItems: "إزالة المنتجات المحذوفة",
-    },
-    en: {
-      shoppingCart: "Shopping Cart",
-      item: "item",
-      items: "items",
-      cartEmpty: "Your cart is empty",
-      nothingAdded: "Looks like you haven't added anything yet.",
-      total: "Total:",
-      connectToBuy: "Connect to Buy",
-      removeFromCart: "Remove from cart",
-      closeCart: "Close cart",
-      whatsappMessage:
-        "Hello, I would like to order the following items from ALHUSSIENY:",
-      productDeleted: "This product has been deleted",
-      cleanDeletedItems: "Remove Deleted Items",
-    },
-  };
+  const validatedItems = useMemo(() => {
+    if (cartItems.length === 0) return [];
+    if (!serverProductsMap) return cartItems;
+    return cartItems.map((item) => {
+      const freshProduct = serverProductsMap.get(String(item.id));
+      if (!freshProduct) {
+        return { ...item, isDeleted: true };
+      }
+      return { ...item, ...freshProduct, isDeleted: false };
+    });
+  }, [cartItems, serverProductsMap]);
 
   const t =
     translations.cart[language as keyof typeof translations.cart] ||
     translations.cart.ar;
-
-  const getImageUrl = (product: Product): string => {
-    if (product.image_url) return product.image_url;
-    if (product.image_file) return product.image_file;
-    if (product.image) return product.image;
-    return "https://via.placeholder.com/400x400?text=No+Image";
-  };
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
@@ -155,7 +111,7 @@ const CartModal: React.FC<CartModalProps> = ({
       .filter((item) => !item.isDeleted)
       .reduce(
         (acc: number, item: any) =>
-          acc + Math.ceil(item.price / 5) * 5 * (item.quantity || 1),
+          acc + Math.ceil((Number(item.price) || 0) / 5) * 5 * (item.quantity || 1),
         0,
       );
 
@@ -168,20 +124,20 @@ const CartModal: React.FC<CartModalProps> = ({
 
     validItems.forEach((item: any, index: number) => {
       const qty = item.quantity || 1;
-      const productName =
-        language === "ar"
-          ? item.name_ar || item.arabic_name || item.name || "منتج"
-          : item.name_en || item.english_name || item.name || "Product";
+      const productName = getProductName(item, language);
+      const unitRounded = Math.ceil((Number(item.price) || 0) / 5) * 5;
+      const lineTotal = unitRounded * qty;
 
-      message += `${index + 1}. ${productName} (x${qty}) - $${(Math.ceil(item.price / 5) * 5 * qty).toLocaleString()}\n`;
+      message += `${index + 1}. ${productName} (x${qty}) - ${formatPrice(lineTotal, language)}\n`;
       message += `   🔗 https://alhussieny.vercel.app/?product=${item.id}\n\n`;
     });
 
-    message += `*${t.total} $${calculateTotal().toLocaleString()}*`;
+    message += `*${t.total} ${formatPrice(calculateTotal(), language)}*`;
 
     window.open(
       `https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`,
       "_blank",
+      "noopener,noreferrer",
     );
   };
 
@@ -199,13 +155,6 @@ const CartModal: React.FC<CartModalProps> = ({
     }
   };
 
-  const getProductName = (product: any): string => {
-    if (!product) return "";
-    return language === "ar"
-      ? product.arabic_name || product.name_ar || product.name || "منتج"
-      : product.english_name || product.name_en || product.name || "Product";
-  };
-
   const getTotalQuantity = (): number =>
     validatedItems
       .filter((item) => !item.isDeleted)
@@ -217,10 +166,13 @@ const CartModal: React.FC<CartModalProps> = ({
     <div
       className={`cart-modal-backdrop ${isOpen ? "modal-open" : ""}`}
       onClick={handleBackdropClick}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cart-modal-title"
     >
       <div className="cart-modal-content">
-        {/* ── Close button ── */}
         <button
+          type="button"
           className="cart-modal-close-button"
           onClick={onClose}
           aria-label={t.closeCart}
@@ -229,15 +181,13 @@ const CartModal: React.FC<CartModalProps> = ({
           &times;
         </button>
 
-        {/* ── Header ── */}
         <div className="cart-modal-header">
-          <h2 className="cart-modal-title">{t.shoppingCart}</h2>
+          <h2 id="cart-modal-title" className="cart-modal-title">{t.shoppingCart}</h2>
           <p className="cart-modal-count">
             {getTotalQuantity()} {getTotalQuantity() === 1 ? t.item : t.items}
           </p>
         </div>
 
-        {/* ── Deleted items warning ── */}
         {hasDeletedItems && (
           <div
             style={{
@@ -256,6 +206,7 @@ const CartModal: React.FC<CartModalProps> = ({
               {t.someProductsDeleted}
             </span>
             <button
+              type="button"
               onClick={() => cleanupDeletedProducts?.()}
               style={{
                 background: "#dc3545",
@@ -273,7 +224,6 @@ const CartModal: React.FC<CartModalProps> = ({
           </div>
         )}
 
-        {/* ── Body ── */}
         <div className="cart-modal-body">
           {validatedItems.length === 0 ? (
             <div className="cart-empty">
@@ -294,7 +244,6 @@ const CartModal: React.FC<CartModalProps> = ({
                     position: "relative",
                   }}
                 >
-                  {/* Deleted badge */}
                   {product.isDeleted && (
                     <div
                       style={{
@@ -314,25 +263,23 @@ const CartModal: React.FC<CartModalProps> = ({
                     </div>
                   )}
 
-                  {/* Image + desktop hover overlay */}
                   <div className="cart-item-image-container">
                     <img
-                      src={getImageUrl(product)}
-                      alt={getProductName(product)}
+                      src={getImageUrl(product, { width: 300 })}
+                      alt={getProductName(product, language)}
                       className="cart-item-image"
+                      onError={handleImageError}
                       style={{
                         filter: product.isDeleted ? "grayscale(100%)" : "none",
                       }}
                     />
 
-                    {/* Quantity badge — fades on hover */}
                     {!product.isDeleted && (product.quantity ?? 0) > 0 && (
                       <div className="cart-item-qty-badge">
                         x{product.quantity}
                       </div>
                     )}
 
-                    {/* Desktop: hover overlay controls */}
                     <div className="cart-item-controls-overlay">
                       <div className="overlay-controls-row">
                         <div className="quantity-selector">
@@ -343,6 +290,7 @@ const CartModal: React.FC<CartModalProps> = ({
                             }}
                             disabled={(product.quantity || 1) <= 1}
                             type="button"
+                            aria-label={language === "ar" ? "تقليل الكمية" : "Decrease quantity"}
                           >
                             <FaMinus size={10} />
                           </button>
@@ -353,6 +301,7 @@ const CartModal: React.FC<CartModalProps> = ({
                               addToCart(product, 1);
                             }}
                             type="button"
+                            aria-label={language === "ar" ? "زيادة الكمية" : "Increase quantity"}
                           >
                             <FaPlus size={10} />
                           </button>
@@ -373,36 +322,30 @@ const CartModal: React.FC<CartModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Text info */}
                   <div className="cart-item-info">
                     <h3 className="cart-item-name">
-                      {getProductName(product)}
+                      {getProductName(product, language)}
                     </h3>
 
                     <div className="cart-item-details">
                       <p className="cart-item-price">
-                        $
-                        {(
-                          Math.ceil((product.price || 0) / 5) * 5
-                        ).toLocaleString() ?? "N/A"}
+                        {formatPrice(product.price, language)}
                       </p>
                       {(product.quantity ?? 0) > 1 && !product.isDeleted && (
                         <span className="cart-item-subtotal">
-                          $
-                          {(
-                            Math.ceil((product.price || 0) / 5) *
-                            5 *
-                            (product.quantity || 0)
-                          ).toLocaleString()}{" "}
-                          total
+                          {formatPrice(
+                            Math.ceil((Number(product.price) || 0) / 5) *
+                              5 *
+                              (product.quantity || 1),
+                            language,
+                          )}{" "}
+                          {language === "ar" ? "الإجمالي" : "total"}
                         </span>
                       )}
                     </div>
 
-                    {/* ── Mobile: always-visible inline controls ── */}
                     {!product.isDeleted && (
                       <div className="cart-item-mobile-controls">
-                        {/* − qty + pill */}
                         <div className="mobile-qty-selector">
                           <button
                             className="mobile-qty-btn"
@@ -412,7 +355,7 @@ const CartModal: React.FC<CartModalProps> = ({
                             }}
                             disabled={(product.quantity || 1) <= 1}
                             type="button"
-                            aria-label="Decrease quantity"
+                            aria-label={language === "ar" ? "تقليل الكمية" : "Decrease quantity"}
                           >
                             <FaMinus size={12} />
                           </button>
@@ -428,13 +371,12 @@ const CartModal: React.FC<CartModalProps> = ({
                               addToCart(product, 1);
                             }}
                             type="button"
-                            aria-label="Increase quantity"
+                            aria-label={language === "ar" ? "زيادة الكمية" : "Increase quantity"}
                           >
                             <FaPlus size={12} />
                           </button>
                         </div>
 
-                        {/* Trash */}
                         <button
                           className="mobile-remove-btn"
                           onClick={(e) => {
@@ -455,13 +397,12 @@ const CartModal: React.FC<CartModalProps> = ({
           )}
         </div>
 
-        {/* ── Footer ── */}
         {validatedItems.filter((item) => !item.isDeleted).length > 0 && (
           <div className="cart-modal-footer">
             <div className="cart-footer-total-block">
               <span className="cart-footer-total-label">{t.total}</span>
               <span className="cart-total-price">
-                ${calculateTotal().toLocaleString()}
+                {formatPrice(calculateTotal(), language)}
               </span>
               <span className="cart-footer-items-note">
                 {getTotalQuantity()}{" "}
@@ -472,7 +413,7 @@ const CartModal: React.FC<CartModalProps> = ({
             <div className="cart-footer-sep" />
 
             <div className="cart-footer-actions">
-              <button className="cart-connect-btn" onClick={handleConnectToBuy}>
+              <button type="button" className="cart-connect-btn" onClick={handleConnectToBuy}>
                 <span>{t.connectToBuy}</span>
                 <FaWhatsapp size={20} />
               </button>

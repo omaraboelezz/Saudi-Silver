@@ -29,6 +29,10 @@ function App() {
   useEffect(() => {
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
+    document.title =
+      language === 'ar'
+        ? 'ALHUSSIENY - متجر المجوهرات والذهب والفضة الفاخرة'
+        : 'ALHUSSIENY Jewelry - Luxury Jewelry, Gold & Silver Store';
   }, [language]);
 
   const handleLanguageChange = (newLanguage: Language) => {
@@ -106,7 +110,23 @@ function App() {
 
   return (
     <WishlistProvider>
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                minHeight: '100vh',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: '#fff',
+              }}
+            >
+              <div className="loader-ring" />
+            </div>
+          }
+        >
           {currentPage === 'login' ? (
             <Login 
               onLogin={handleLogin}

@@ -1,10 +1,16 @@
+import { useMemo } from 'react';
 import ProductCollectionCard from '../ProductCollectionCard/ProductCollectionCard';
+import {
+  getProductName,
+  getProductDescription,
+  getProductShortDescription,
+} from '../../utils/productHelpers';
 import './SectionProducts.css';
 
-/**
- * SectionProducts Component
- * Displays products organized by sections
- */
+const FILTER_LABELS = {
+  ar: { gold: 'ذهب', silver: 'فضة', accessories: 'إكسسوارات' },
+  en: { gold: 'Gold', silver: 'Silver', accessories: 'Accessories' },
+};
 
 const SectionProducts = ({
   sections,
@@ -13,73 +19,67 @@ const SectionProducts = ({
   onContactClick,
   searchQuery = '',
   language = 'ar',
-  activeFilter = 'gold'
+  activeFilter = 'gold',
+  onFilterChange,
 }) => {
   const texts = {
     ar: {
-      noProducts: 'لا توجد منتجات في هذا القسم.',
-      noSections: 'لا توجد أقسام متاحة حالياً.',
-      viewAll: 'عرض الكل'
+      noProductsInFilter: 'لا توجد منتجات مطابقة في هذا التصنيف حالياً.',
+      tryOtherFilter: 'تصفح تصنيفاً آخر:',
     },
     en: {
-      noProducts: 'No products found in this section.',
-      noSections: 'No sections available at the moment.',
-      viewAll: 'View All'
-    }
+      noProductsInFilter: 'No matching products in this category right now.',
+      tryOtherFilter: 'Explore another category:',
+    },
   };
 
   const t = texts[language] || texts.ar;
+  const filterType = activeFilter === null || activeFilter === 'gold' ? 'gold' : activeFilter;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  // Filter products by search query
-  const filterProducts = (productsArray) => {
-    if (!searchQuery) return productsArray;
+  const { sectionGroups, noSectionProducts, availableOtherFilters } = useMemo(() => {
+    const matchesSearch = (product) => {
+      if (!normalizedQuery) return true;
+      const haystack = [
+        getProductName(product, 'ar'),
+        getProductName(product, 'en'),
+        getProductDescription(product, 'ar'),
+        getProductDescription(product, 'en'),
+        getProductShortDescription(product, 'ar'),
+        getProductShortDescription(product, 'en'),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(normalizedQuery);
+    };
 
-    return productsArray.filter(product => {
-      const name = language === 'ar'
-        ? (product.name_ar || product.name || '')
-        : (product.name_en || product.name || '');
+    const groups = (sections || [])
+      .map((section) => {
+        const items = products.filter(
+          (p) =>
+            p.section === section.id &&
+            p.type === filterType &&
+            matchesSearch(p),
+        );
+        return { section, items };
+      })
+      .filter((group) => group.items.length > 0);
 
-      const description = language === 'ar'
-        ? (product.description_ar || product.description || '')
-        : (product.description_en || product.description || '');
-
-      const shortDescription = language === 'ar'
-        ? (product.shortDescription_ar || product.shortDescription || '')
-        : (product.shortDescription_en || product.shortDescription || '');
-
-      return (
-        name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        shortDescription.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    });
-  };
-
-
-
-  // Group products by section
-  const getProductsBySection = (sectionId) => {
-    const sectionProducts = products.filter(
-      product => product.section === sectionId
+    const orphanItems = products.filter(
+      (p) => !p.section && p.type === filterType && matchesSearch(p),
     );
 
-    // ✅ ضيف الفلتر بالـ type
-    const filterType = activeFilter === null || activeFilter === 'gold' ? 'gold' : activeFilter;
-    const typeFiltered = sectionProducts.filter(p => p.type === filterType);
-
-    return filterProducts(typeFiltered);
-  };
-
-  const getSectionTitle = (section, originalTitle) => {
-    return originalTitle;
-  };
-  // Get products without section
-  const getProductsWithoutSection = () => {
-    const noSectionProducts = products.filter(
-      product => !product.section
+    const otherTypes = ['gold', 'silver', 'accessories'].filter(
+      (typeKey) =>
+        typeKey !== filterType && products.some((p) => p.type === typeKey),
     );
-    return filterProducts(noSectionProducts);
-  };
+
+    return {
+      sectionGroups: groups,
+      noSectionProducts: orphanItems,
+      availableOtherFilters: otherTypes,
+    };
+  }, [sections, products, filterType, normalizedQuery]);
 
   const handleContactClick = (product) => {
     if (onContactClick) {
@@ -87,85 +87,108 @@ const SectionProducts = ({
     }
   };
 
-  // If no sections, return null
   if (!sections || sections.length === 0) {
     return null;
   }
 
-  return (
-    <div className="section-products-container">
-      {/* Render each section */}
-      {sections.map((section) => {
-        const sectionProducts = getProductsBySection(section.id);
+  const hasAnyVisibleProducts =
+    sectionGroups.length > 0 || noSectionProducts.length > 0;
 
-        // Skip section if no products (and there's a search query)
-        if (sectionProducts.length === 0) {
-          return null;
-        }
-
-        return (
-          <section key={section.id} className="product-section" id={`section-${section.id}`} style={{ transition: 'opacity 0.4s ease-in-out' }}>
-            <div className="container">
-              <div className="section-header">
-                <h2 className="section-title">
-                  {getSectionTitle(section, language === 'ar' ? section.title_ar : section.title_en)}
-                  <span style={{ fontSize: '1.2rem', color: '#6c757d', marginLeft: '10px', alignSelf: 'center', fontWeight: 'normal' }}>
-                    ({sectionProducts.length})
-                  </span>
-                </h2>
-              </div>
-
-              {sectionProducts.length > 0 ? (
-                <div className="product-collection-grid">
-                  {sectionProducts.map((product) => (
-                    <ProductCollectionCard
-                      key={product.id}
-                      product={product}
-                      onProductClick={onProductClick}
-                      onContactClick={handleContactClick}
-                      language={language}
-                    />
+  if (!hasAnyVisibleProducts && products.length > 0) {
+    const labels = FILTER_LABELS[language] || FILTER_LABELS.ar;
+    return (
+      <section className="section-products-container">
+        <div className="container">
+          <div className="no-products-message">
+            <p>{t.noProductsInFilter}</p>
+            {onFilterChange && availableOtherFilters.length > 0 && (
+              <div className="empty-filter-suggestions">
+                <span className="empty-filter-label">{t.tryOtherFilter}</span>
+                <div className="empty-filter-buttons">
+                  {availableOtherFilters.map((typeKey) => (
+                    <button
+                      key={typeKey}
+                      type="button"
+                      className="empty-filter-btn"
+                      onClick={() => onFilterChange(typeKey)}
+                    >
+                      {labels[typeKey]}
+                    </button>
                   ))}
                 </div>
-              ) : (
-                <div className="no-products-message">
-                  <p>{t.noProducts}</p>
-                </div>
-              )}
-            </div>
-          </section>
-        );
-      })}
-
-      {/* Products without section (if any) */}
-      {(() => {
-        const noSectionProducts = getProductsWithoutSection();
-        if (noSectionProducts.length === 0) return null;
-
-        return (
-          <section className="product-section" id="no-section">
-            <div className="container">
-              <div className="">
-                <h2 className="section-title">
-                  {language === 'ar' ? 'منتجات أخرى' : 'Other Products'}
-                </h2>
               </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
-              <div className="product-collection-grid">
-                {noSectionProducts.map((product) => (
-                  <ProductCollectionCard
-                    key={product.id}
-                    product={product}
-                    onProductClick={onProductClick}
-                    onContactClick={handleContactClick}
-                    language={language}
-                  />
-                ))}
-              </div>
+  return (
+    <div className="section-products-container">
+      {sectionGroups.map(({ section, items }) => (
+        <section
+          key={section.id}
+          className="product-section"
+          id={`section-${section.id}`}
+          style={{ transition: 'opacity 0.4s ease-in-out' }}
+        >
+          <div className="container">
+            <div className="section-header">
+              <h2 className="section-title">
+                {language === 'ar' ? section.title_ar : section.title_en}
+                <span
+                  style={{
+                    fontSize: '1.2rem',
+                    color: '#6c757d',
+                    marginInlineStart: '10px',
+                    alignSelf: 'center',
+                    fontWeight: 'normal',
+                  }}
+                >
+                  ({items.length})
+                </span>
+              </h2>
             </div>
-          </section>
-        );
-      })()}
+
+            <div className="product-collection-grid">
+              {items.map((product) => (
+                <ProductCollectionCard
+                  key={product.id}
+                  product={product}
+                  onProductClick={onProductClick}
+                  onContactClick={handleContactClick}
+                  language={language}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      ))}
+
+      {noSectionProducts.length > 0 && (
+        <section className="product-section" id="no-section">
+          <div className="container">
+            <div className="section-header">
+              <h2 className="section-title">
+                {language === 'ar' ? 'منتجات أخرى' : 'Other Products'}
+              </h2>
+            </div>
+
+            <div className="product-collection-grid">
+              {noSectionProducts.map((product) => (
+                <ProductCollectionCard
+                  key={product.id}
+                  product={product}
+                  onProductClick={onProductClick}
+                  onContactClick={handleContactClick}
+                  language={language}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

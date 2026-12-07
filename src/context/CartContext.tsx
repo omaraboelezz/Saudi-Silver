@@ -1,151 +1,164 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  ReactNode,
+} from 'react';
+import { fetchProducts } from '../utils/api';
 
-// تعريف شكل المنتج الأساسي
 interface Product {
   id: number | string;
-  name: string;
-  price: number;
-  image: string;
-  [key: string]: any; // للسماح بأي خصائص إضافية
+  name?: string;
+  price?: number;
+  image?: string;
+  [key: string]: any;
 }
 
-// تعريف عنصر السلة (المنتج + الكمية)
 export interface CartItem extends Product {
   quantity: number;
 }
 
-// تعريف الوظائف المتاحة في السلة
 interface CartContextType {
   cartItems: CartItem[];
   addToCart: (product: Product, quantity?: number) => void;
   removeFromCart: (id: number | string) => void;
   clearCart: () => void;
   cartCount: number;
-  cleanupDeletedProducts: () => Promise<void>; // ✅ إضافة دالة التنضيف
+  cleanupDeletedProducts: () => Promise<void>;
   removeEntireItem: (id: number | string) => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  // تحميل البيانات من localStorage عند البدء
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
       const localData = localStorage.getItem('cart');
-      return localData ? JSON.parse(localData) : [];
+      const parsed = localData ? JSON.parse(localData) : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (item) =>
+          item &&
+          typeof item === 'object' &&
+          item.id !== undefined &&
+          item.id !== null,
+      );
     } catch {
       return [];
     }
   });
 
-  // حفظ البيانات في localStorage عند أي تغيير
+  const cartItemsRef = useRef(cartItems);
+  cartItemsRef.current = cartItems;
+
   useEffect(() => {
-    localStorage.setItem('cart', JSON.stringify(cartItems));
+    try {
+      localStorage.setItem('cart', JSON.stringify(cartItems));
+    } catch {
+      // Ignore storage quota errors
+    }
   }, [cartItems]);
 
-  // ✅ دالة تنضيف المنتجات المحذوفة من الـ API
-  const cleanupDeletedProducts = async () => {
-    if (cartItems.length === 0) return;
+  const cleanupDeletedProducts = useCallback(async (signal?: AbortSignal) => {
+    if (cartItemsRef.current.length === 0) return;
 
     try {
-      const response = await fetch('https://omarawad9.pythonanywhere.com/api/products/');
+      const existingProducts = await fetchProducts({ signal });
+      if (!Array.isArray(existingProducts)) return;
 
-      if (!response.ok) {
-        return;
-      }
+      const existingIds = new Set(existingProducts.map((p: any) => String(p.id)));
 
-      const existingProducts = await response.json();
-      const existingIds = new Set(existingProducts.map((p: any) => p.id));
-
-      // ✅ فلترة المنتجات الموجودة فعليًا فقط
-      const validCartItems = cartItems.filter(item => existingIds.has(item.id));
-
-      // ✅ لو في منتجات اتمسحت، حدث الـ Cart
-      if (validCartItems.length !== cartItems.length) {
-        const removedCount = cartItems.length - validCartItems.length;
-        setCartItems(validCartItems);
-      }
-    } catch (error) {
-      return;
+      setCartItems((prevItems) => {
+        if (prevItems.length === 0) return prevItems;
+        const validCartItems = prevItems.filter((item) =>
+          existingIds.has(String(item.id)),
+        );
+        return validCartItems.length !== prevItems.length ? validCartItems : prevItems;
+      });
+    } catch {
+      // Preserve cart items on network/API failure
     }
-  };
+  }, []);
 
-  // ✅ تشغيل التنضيف عند فتح الصفحة (مرة واحدة)
   useEffect(() => {
-    if (cartItems.length > 0) {
-      cleanupDeletedProducts();
-    }
+    if (cartItems.length === 0) return;
+    const controller = new AbortController();
+    cleanupDeletedProducts(controller.signal);
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // يشتغل مرة واحدة فقط عند التحميل
+  }, []);
 
-  // دالة إضافة منتج للسلة
-  const addToCart = (product: Product, quantity: number = 1) => {
+  const addToCart = useCallback((product: Product, quantity: number = 1) => {
     setCartItems((prevItems) => {
       const existingItem = prevItems.find((item) => item.id === product.id);
-
       if (existingItem) {
-        // لو موجود بالفعل، زود الكمية
         return prevItems.map((item) =>
           item.id === product.id
             ? { ...item, quantity: item.quantity + quantity }
-            : item
+            : item,
         );
-      } else {
-        // لو جديد، ضيفه مع الكمية
-        return [...prevItems, { ...product, quantity }];
       }
+      return [...prevItems, { ...product, quantity }];
     });
-  };
+  }, []);
 
-  // دالة حذف منتج
-  const removeFromCart = (id: number | string) => {
-    setCartItems(prevItems =>
+  const removeFromCart = useCallback((id: number | string) => {
+    setCartItems((prevItems) =>
       prevItems
-        .map(item => {
+        .map((item) => {
           if (item.id === id) {
             if (item.quantity > 1) {
-              return { ...item, quantity: item.quantity - 1 }; // نقص وحدة واحدة
-            } else {
-              return null; // لو الكمية 1 نمسح المنتج
+              return { ...item, quantity: item.quantity - 1 };
             }
+            return null;
           }
           return item;
         })
-        .filter(Boolean) as CartItem[] // نحذف العناصر null
+        .filter(Boolean) as CartItem[],
     );
-  };
+  }, []);
 
-  // دالة حذف العنصر بالكامل من السلة
-  const removeEntireItem = (id: number | string) => {
-    setCartItems(prevItems => prevItems.filter(item => item.id !== id));
-  };
+  const removeEntireItem = useCallback((id: number | string) => {
+    setCartItems((prevItems) => prevItems.filter((item) => item.id !== id));
+  }, []);
 
-  // دالة تفريغ السلة بالكامل
-  const clearCart = () => {
+  const clearCart = useCallback(() => {
     setCartItems([]);
-  };
+  }, []);
 
-  // حساب عدد العناصر الكلي (لعرضه في الهيدر)
-  const cartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
-
-  return (
-    <CartContext.Provider
-      value={{
-        cartItems,
-        addToCart,
-        removeFromCart,
-        clearCart,
-        cartCount,
-        cleanupDeletedProducts, // ✅ تصدير الدالة
-        removeEntireItem
-      }}
-    >
-      {children}
-    </CartContext.Provider>
+  const cartCount = useMemo(
+    () => cartItems.reduce((acc, item) => acc + (item.quantity || 0), 0),
+    [cartItems],
   );
+
+  const value = useMemo(
+    () => ({
+      cartItems,
+      addToCart,
+      removeFromCart,
+      clearCart,
+      cartCount,
+      cleanupDeletedProducts: () => cleanupDeletedProducts(),
+      removeEntireItem,
+    }),
+    [
+      cartItems,
+      addToCart,
+      removeFromCart,
+      clearCart,
+      cartCount,
+      cleanupDeletedProducts,
+      removeEntireItem,
+    ],
+  );
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 };
 
-// Hook لاستخدام السلة في أي مكان
 export const useCart = () => {
   const context = useContext(CartContext);
   if (!context) {

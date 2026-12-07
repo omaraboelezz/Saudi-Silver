@@ -1,56 +1,70 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import CategoriesBar from '../CategoriesBar/CategoriesBar';
 import ProductCollectionCard from '../ProductCollectionCard/ProductCollectionCard';
+import {
+  getProductName,
+  getProductDescription,
+  getProductShortDescription,
+} from '../../utils/productHelpers';
 import './ProductGrid.css';
 
-/**
- * ProductGrid Component
- * Displays products in a responsive grid layout with category filtering and search
- * @param {Array} products - Array of product objects
- * @param {Function} onProductClick - Callback function when a product is clicked (for modal)
- * @param {Function} onContactClick - Callback function when "Contact to Buy" is clicked
- * @param {String} searchQuery - Search query string
- * @param {String} language - Current language ('ar' or 'en')
- */
-const ProductGrid = ({ products, onProductClick, onContactClick, searchQuery = '', language = 'ar' }) => {
+const ProductGrid = ({
+  products,
+  onProductClick,
+  onContactClick,
+  searchQuery = '',
+  language = 'ar',
+  activeFilter = null,
+}) => {
   const [selectedCategory, setSelectedCategory] = useState('All');
 
-  // النصوص حسب اللغة
   const texts = {
     ar: {
       ourCollection: 'مجموعتنا',
-      noProducts: 'لا توجد منتجات في هذه الفئة.'
+      noProducts: 'لا توجد منتجات في هذه الفئة.',
     },
     en: {
       ourCollection: 'Our Collection',
-      noProducts: 'No products found in this category.'
-    }
+      noProducts: 'No products found in this category.',
+    },
   };
 
   const t = texts[language] || texts.ar;
 
-  // Filter products based on selected category and search query
-  const filteredProducts = products.filter(product => {
-    // Category filter
-    const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
-    
-    // Search filter
-    const matchesSearch = !searchQuery || 
-      product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.shortDescription?.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    return matchesCategory && matchesSearch;
-  });
+  const filteredProducts = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+
+    return products.filter((product) => {
+      const matchesType = !activeFilter || product.type === activeFilter;
+      const matchesCategory =
+        selectedCategory === 'All' || product.category === selectedCategory;
+
+      if (!matchesType || !matchesCategory) return false;
+      if (!normalizedQuery) return true;
+
+      const searchableText = [
+        getProductName(product, 'ar'),
+        getProductName(product, 'en'),
+        getProductDescription(product, 'ar'),
+        getProductDescription(product, 'en'),
+        getProductShortDescription(product, 'ar'),
+        getProductShortDescription(product, 'en'),
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return searchableText.includes(normalizedQuery);
+    });
+  }, [products, activeFilter, selectedCategory, searchQuery]);
 
   const handleCategoryChange = (category) => {
     setSelectedCategory(category);
-    // Smooth scroll to collection section when category changes
     const collectionElement = document.getElementById('collection');
     if (collectionElement) {
       const headerHeight = 80;
       const categoriesBarHeight = 60;
-      const collectionPosition = collectionElement.offsetTop - headerHeight - categoriesBarHeight;
+      const collectionPosition =
+        collectionElement.offsetTop - headerHeight - categoriesBarHeight;
       window.scrollTo({ top: collectionPosition, behavior: 'smooth' });
     }
   };
@@ -63,7 +77,7 @@ const ProductGrid = ({ products, onProductClick, onContactClick, searchQuery = '
 
   return (
     <section id="collection" className="product-grid-section">
-      <CategoriesBar 
+      <CategoriesBar
         selectedCategory={selectedCategory}
         onCategoryChange={handleCategoryChange}
         language={language}

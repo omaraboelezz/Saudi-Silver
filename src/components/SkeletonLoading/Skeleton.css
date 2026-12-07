@@ -8,34 +8,103 @@
   }
 }
 
+.home-skeleton-wrapper {
+  width: 100%;
+  background: #fff;
+  overflow-x: hidden;
+}
+
+.skeleton-retry-banner {
+  max-width: 520px;
+  margin: 1.5rem auto 0;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.12);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: #5a4712;
+  font-size: 0.95rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.skeleton-retry-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d4af37;
+  animation: skeletonPulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes skeletonPulse {
+  from {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
 .skeleton-box {
-  background: #f6f7f8;
-  background-image: linear-gradient(to right,
-      #f6f7f8 0%,
-      #edeef1 20%,
-      #f6f7f8 40%,
-      #f6f7f8 100%);
+  background: #f4f1ea;
+  background-image: linear-gradient(
+    to right,
+    #f4f1ea 0%,
+    #ebe5d8 20%,
+    #f4f1ea 40%,
+    #f4f1ea 100%
+  );
   background-repeat: no-repeat;
   background-size: 800px 100%;
-  animation-duration: 1s;
+  animation-duration: 1.2s;
   animation-fill-mode: forwards;
   animation-iteration-count: infinite;
   animation-name: shimmer;
   animation-timing-function: linear;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
-.skeleton-hero {
-  width: 100%;
-  height: 60vh;
-  min-height: 400px;
+.skeleton-section {
+  padding: 3.5rem 0;
+}
+
+.skeleton-section--alt {
+  background: #f8f9fa;
 }
 
 .skeleton-section-title {
-  width: 250px;
-  height: 40px;
-  margin: 40px auto 20px;
+  width: 240px;
+  height: 38px;
+  margin: 0 auto 2.5rem;
   border-radius: 8px;
+}
+
+.skeleton-carousel-row {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 2rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.skeleton-carousel-card {
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.skeleton-carousel-img {
+  height: 260px;
+  width: 100%;
+  border-radius: 12px 12px 0 0;
 }
 
 .skeleton-grid {
@@ -48,28 +117,31 @@
 }
 
 .skeleton-card {
-  height: 380px;
-  border-radius: 12px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 .skeleton-card-img {
-  height: 250px;
+  height: 300px;
   width: 100%;
-  border-radius: 12px 12px 0 0;
+  border-radius: 16px 16px 0 0;
 }
 
 .skeleton-card-text {
   flex: 1;
-  padding: 15px;
+  padding: 1rem;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
 .skeleton-card-line {
-  height: 15px;
+  height: 16px;
+  width: 85%;
   border-radius: 4px;
 }
 
@@ -77,16 +149,77 @@
   width: 60%;
 }
 
-.skeleton-card-button {
-  height: 35px;
-  border-radius: 20px;
-  margin-top: auto;
+.skeleton-card-line.price {
+  width: 40%;
+  height: 20px;
+  margin-top: 4px;
 }
 
-/* For the hybrid luxury splash fade out */
-@keyframes fadeOutSplash {
-  to {
-    opacity: 0;
-    visibility: hidden;
+.skeleton-card-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.skeleton-card-button {
+  flex: 1;
+  height: 40px;
+  border-radius: 8px;
+}
+
+@media (max-width: 1024px) {
+  .skeleton-carousel-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .skeleton-section {
+    padding: 2.5rem 0;
+  }
+
+  .skeleton-carousel-row {
+    padding: 0 1rem;
+    gap: 1rem;
+  }
+
+  .skeleton-carousel-img {
+    height: 220px;
+  }
+
+  .skeleton-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 20px;
+  }
+
+  .skeleton-card-img {
+    height: 250px;
+  }
+}
+
+@media (max-width: 480px) {
+  .skeleton-carousel-row {
+    grid-template-columns: 1fr;
+  }
+
+  .skeleton-carousel-card:nth-child(n + 2) {
+    display: none;
+  }
+
+  .skeleton-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 0 16px;
+  }
+
+  .skeleton-card-img {
+    height: 240px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-box,
+  .skeleton-retry-dot {
+    animation: none;
   }
 }

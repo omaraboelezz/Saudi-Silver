@@ -1,5 +1,6 @@
 import { useState, FormEvent } from 'react';
 import { FaUser, FaLock, FaEye, FaEyeSlash } from 'react-icons/fa';
+import { API_BASE_URL } from '../utils/apiClient';
 import './Login.css';
 
 interface LoginProps {
@@ -15,9 +16,6 @@ const Login = ({ onLogin, language, onLanguageChange }: LoginProps) => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // 🔗 Backend API URL
-  const API_URL = 'https://omarawad9.pythonanywhere.com/api';
-
   const texts = {
     ar: {
       title: 'تسجيل الدخول',
@@ -27,8 +25,8 @@ const Login = ({ onLogin, language, onLanguageChange }: LoginProps) => {
       login: 'دخول',
       error: 'اسم المستخدم أو كلمة المرور غير صحيحة',
       required: 'من فضلك أدخل اسم المستخدم وكلمة المرور',
-      networkError: 'خطأ في الاتصال بالخادم. يرجى إبلاغ الأدمن أن اشتراك سيرفر PythonAnywhere يحتاج يتمد شهر إضافي.',
-      loggingIn: 'جاري تسجيل الدخول...'
+      networkError: 'تعذر الاتصال بالخادم حالياً. يرجى المحاولة مرة أخرى.',
+      loggingIn: 'جاري تسجيل الدخول...',
     },
     en: {
       title: 'Login',
@@ -38,9 +36,9 @@ const Login = ({ onLogin, language, onLanguageChange }: LoginProps) => {
       login: 'Login',
       error: 'Invalid username or password',
       required: 'Please enter username and password',
-      networkError: 'PythonAnywhere server subscription needs to be renewed for another month.',
-      loggingIn: 'Logging in...'
-    }
+      networkError: 'Unable to connect to the server right now. Please try again.',
+      loggingIn: 'Logging in...',
+    },
   };
 
   const t = texts[language];
@@ -49,20 +47,21 @@ const Login = ({ onLogin, language, onLanguageChange }: LoginProps) => {
     e.preventDefault();
     setError('');
 
-    // ✅ Validation
     if (!username || !password) {
       setError(t.required);
       return;
     }
 
     setIsLoading(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
 
     try {
-      // 🔐 Send login request to Backend
-      const response = await fetch(`${API_URL}/accounts/login/`, {
+      const response = await fetch(`${API_BASE_URL}/accounts/login/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
+        signal: controller.signal,
       });
 
       const data = await response.json();
@@ -88,9 +87,11 @@ const Login = ({ onLogin, language, onLanguageChange }: LoginProps) => {
         setError(data.message || t.error);
         setIsLoading(false);
       }
-    } catch (err) {
+    } catch {
       setError(t.networkError);
       setIsLoading(false);
+    } finally {
+      clearTimeout(timeoutId);
     }
   };
 

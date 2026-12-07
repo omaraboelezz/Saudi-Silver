@@ -15,6 +15,7 @@
   <meta name="author" content="ALHUSSIENY" />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="theme-color" content="#c5a059" />
+  <link rel="canonical" href="https://alhussieny.vercel.app/" />
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
@@ -60,6 +61,10 @@
   }
   </script>
 
+  <!-- Preconnect to API & image CDN -->
+  <link rel="preconnect" href="https://omarawad9.pythonanywhere.com" crossorigin />
+  <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
+
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -73,7 +78,7 @@
 
 <body>
   <div id="root"></div>
-  <script type="module" src="/src/main.jsx"></script>
+  <script type="module" src="/src/main.tsx"></script>
 </body>
 
 </html>

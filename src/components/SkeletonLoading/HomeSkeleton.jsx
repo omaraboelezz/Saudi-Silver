@@ -1,32 +1,64 @@
 import './Skeleton.css';
 
-const HomeSkeleton = () => {
+const HomeSkeleton = ({ language = 'ar', isRetrying = false }) => {
+  const isAr = language === 'ar';
+  const statusLabel = isRetrying
+    ? isAr
+      ? 'جاري إعادة المحاولة لتحميل المنتجات...'
+      : 'Retrying connection to load products...'
+    : isAr
+      ? 'جاري تحميل المنتجات...'
+      : 'Loading products...';
+
   return (
-    <div className="home-skeleton-wrapper" style={{ width: '100%', minHeight: '100vh', background: '#fff' }}>
-      {/* Hero Skeleton */}
-      <div className="skeleton-box skeleton-hero"></div>
+    <div
+      className="home-skeleton-wrapper"
+      role="status"
+      aria-live="polite"
+      aria-label={statusLabel}
+    >
+      {isRetrying && (
+        <div className="skeleton-retry-banner">
+          <span className="skeleton-retry-dot" aria-hidden="true" />
+          <span>{statusLabel}</span>
+        </div>
+      )}
 
-      {/* Featured Section Title Skeleton */}
-      <div className="skeleton-box skeleton-section-title" style={{ marginTop: '60px' }}></div>
-      <div className="skeleton-box skeleton-section-title" style={{ height: '10px', width: '100px', margin: '0 auto 40px', background: '#e0e0e0' }}></div>
-
-      {/* Grid Skeleton */}
-      <div className="skeleton-grid" style={{ paddingBottom: '60px' }}>
-        {[...Array(8)].map((_, i) => (
-          <div key={i} className="skeleton-card">
-            <div className="skeleton-box skeleton-card-img"></div>
-            <div className="skeleton-card-text">
-              <div className="skeleton-box skeleton-card-line"></div>
-              <div className="skeleton-box skeleton-card-line short"></div>
-              <div className="skeleton-box skeleton-card-line" style={{ marginTop: '10px', width: '30%' }}></div>
-              
-              <div style={{ display: 'flex', gap: '10px', marginTop: '15px' }}>
-                <div className="skeleton-box skeleton-card-button" style={{ flex: 1 }}></div>
-                <div className="skeleton-box skeleton-card-button" style={{ flex: 1 }}></div>
+      {/* Featured Carousel Skeleton */}
+      <div className="skeleton-section">
+        <div className="skeleton-box skeleton-section-title" />
+        <div className="skeleton-carousel-row">
+          {[...Array(4)].map((_, i) => (
+            <div key={`carousel-${i}`} className="skeleton-carousel-card">
+              <div className="skeleton-box skeleton-carousel-img" />
+              <div className="skeleton-card-text">
+                <div className="skeleton-box skeleton-card-line" />
+                <div className="skeleton-box skeleton-card-line price" />
               </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
+      </div>
+
+      {/* Product Collection Section Skeleton */}
+      <div className="skeleton-section skeleton-section--alt">
+        <div className="skeleton-box skeleton-section-title" />
+        <div className="skeleton-grid">
+          {[...Array(8)].map((_, i) => (
+            <div key={`grid-${i}`} className="skeleton-card">
+              <div className="skeleton-box skeleton-card-img" />
+              <div className="skeleton-card-text">
+                <div className="skeleton-box skeleton-card-line" />
+                <div className="skeleton-box skeleton-card-line short" />
+                <div className="skeleton-box skeleton-card-line price" />
+                <div className="skeleton-card-actions">
+                  <div className="skeleton-box skeleton-card-button" />
+                  <div className="skeleton-box skeleton-card-button" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

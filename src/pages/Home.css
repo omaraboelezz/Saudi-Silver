@@ -101,3 +101,118 @@
     letter-spacing: 1.5px;
   }
 }
+
+/* Storefront error & empty state */
+.store-status-section {
+  padding: 5rem 1.5rem;
+  min-height: 45vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+}
+
+.store-status-card {
+  max-width: 480px;
+  width: 100%;
+  background: #fafafa;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 16px;
+  padding: 2.5rem 2rem;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+}
+
+.store-status-icon {
+  font-size: 2rem;
+  color: #d4af37;
+  margin-bottom: 0.75rem;
+}
+
+.store-status-title {
+  font-size: 1.65rem;
+  color: #1a1a1a;
+  margin-bottom: 0.75rem;
+}
+
+.store-status-message {
+  color: #555;
+  font-size: 1rem;
+  line-height: 1.7;
+  margin-bottom: 1.75rem;
+}
+
+.store-status-retry-btn {
+  padding: 0.85rem 2rem;
+  background: linear-gradient(135deg, #d4af37, #b99327);
+  color: #1a1a1a;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35);
+}
+
+.store-status-retry-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(212, 175, 55, 0.5);
+}
+
+/* Stale cached data notice */
+.stale-data-banner {
+  max-width: 1200px;
+  margin: 1.25rem auto 0;
+  padding: 0.75rem 1.25rem;
+  background: #fdf9ed;
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #5a4712;
+  font-size: 0.92rem;
+}
+
+.stale-data-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.stale-data-refresh-btn {
+  background: #1a1a1a;
+  color: #f5deb3;
+  padding: 0.4rem 0.9rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.stale-data-refresh-btn:hover {
+  background: #d4af37;
+  color: #1a1a1a;
+}
+
+.stale-data-dismiss-btn {
+  background: transparent;
+  color: #5a4712;
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 0.2rem 0.45rem;
+  border-radius: 4px;
+}
+
+@media (max-width: 640px) {
+  .stale-data-banner {
+    margin: 1rem 1rem 0;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .stale-data-actions {
+    justify-content: center;
+  }
+}

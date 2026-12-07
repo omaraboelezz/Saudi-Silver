@@ -27,6 +27,7 @@ const Hero = ({ language = 'ar', activeFilter, onFilterChange }: HeroProps) => {
   const backgroundRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
+  const filterScrollRef = useRef<number | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const userScrolledRef = useRef(false);
   const [showFilters, setShowFilters] = useState(false);
@@ -54,9 +55,14 @@ const Hero = ({ language = 'ar', activeFilter, onFilterChange }: HeroProps) => {
     if (onFilterChange) {
       onFilterChange(filter);
     }
-    // Scroll to products section
-    setTimeout(() => {
-      const el = document.getElementById('featured-collection') || document.querySelector('.section-products-container') || document.querySelector('.product-section');
+    if (filterScrollRef.current) {
+      clearTimeout(filterScrollRef.current);
+    }
+    filterScrollRef.current = window.setTimeout(() => {
+      const el =
+        document.getElementById('featured-collection') ||
+        document.querySelector('.section-products-container') ||
+        document.querySelector('.product-section');
       if (el) {
         const top = el.getBoundingClientRect().top + window.scrollY - 80;
         window.scrollTo({ top, behavior: 'smooth' });
@@ -129,7 +135,8 @@ const Hero = ({ language = 'ar', activeFilter, onFilterChange }: HeroProps) => {
       });
     };
 
-    if (initialScrollY < 50) {
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (initialScrollY < 50 && !prefersReducedMotion) {
       startAutoScroll();
     }
 
@@ -138,6 +145,9 @@ const Hero = ({ language = 'ar', activeFilter, onFilterChange }: HeroProps) => {
     return () => {
       if (autoScrollRef.current) {
         clearTimeout(autoScrollRef.current);
+      }
+      if (filterScrollRef.current) {
+        clearTimeout(filterScrollRef.current);
       }
       if (rafIdRef.current) {
         cancelAnimationFrame(rafIdRef.current);
@@ -163,8 +173,10 @@ const Hero = ({ language = 'ar', activeFilter, onFilterChange }: HeroProps) => {
           {/* CTA Button that toggles filter options */}
           <div className="hero-cta-wrapper">
             <button
+              type="button"
               className={`hero-cta-btn ${showFilters ? 'hero-cta-btn--expanded' : ''}`}
               onClick={() => setShowFilters(!showFilters)}
+              aria-expanded={showFilters}
             >
               <span className="hero-cta-text">
                 {language === 'ar' ? 'تسوق الآن' : 'Shop Now'}
@@ -176,6 +188,7 @@ const Hero = ({ language = 'ar', activeFilter, onFilterChange }: HeroProps) => {
             <div className={`hero-filter-options ${showFilters ? 'hero-filter-options--visible' : ''}`}>
               {filters.map((filter) => (
                 <button
+                  type="button"
                   key={filter}
                   className={`hero-filter-btn ${currentFilter === filter ? 'hero-filter-btn--active' : ''} hero-filter-btn--${filter}`}
                   onClick={() => handleFilterClick(filter)}

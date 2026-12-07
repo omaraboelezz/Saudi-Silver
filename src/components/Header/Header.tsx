@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import useWishlist from "../../context/useWishlist";
 import { useCart } from "../../context/CartContext";
+import { fetchProducts, fetchSections } from "../../utils/api";
 import LogoImage from "../../assets/Logos/Saudi-Silver-Logo-removebg-preview.png";
 import {
   FaShoppingCart,
@@ -34,6 +35,13 @@ interface LanguageTexts {
   logout: string;
   location: string;
   language: string;
+  wishlist: string;
+  cart: string;
+  openMenu: string;
+  closeMenu: string;
+  filterByType: string;
+  changeLanguage: string;
+  backToTop: string;
 }
 
 interface Texts {
@@ -49,9 +57,13 @@ interface HeaderProps {
   adminMode?: boolean;
   onLogout?: () => void;
   isAdmin?: boolean;
-  // في الـ interface HeaderProps ضيف:
   activeFilter?: "gold" | "silver" | "accessories" | null;
   onFilterChange?: (filter: "gold" | "silver" | "accessories" | null) => void;
+  products?: Product[];
+  sections?: Section[];
+  searchQuery?: string;
+  onSearch?: (query: string) => void;
+  navigate?: (page: "admin" | "home" | "login") => void;
 }
 
 const Header = ({
@@ -61,28 +73,47 @@ const Header = ({
   onLanguageChange,
   adminMode = false,
   onLogout,
-  isAdmin = false,
   activeFilter = null,
   onFilterChange,
+  products: productsProp,
+  sections: sectionsProp,
 }: HeaderProps) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
-  const [sections, setSections] = useState<Section[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [hasFeaturedWithProducts, setHasFeaturedWithProducts] = useState(false);
+  const [fetchedSections, setFetchedSections] = useState<Section[]>([]);
+  const [fetchedProducts, setFetchedProducts] = useState<Product[]>([]);
+  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
 
   const { wishlistCount } = useWishlist();
   const { cartCount } = useCart();
 
-  const SECTION_API_URL = "https://omarawad9.pythonanywhere.com/api/sections/";
-  const PRODUCTS_API_URL = "https://omarawad9.pythonanywhere.com/api/products/";
+  const hasParentStoreData =
+    productsProp !== undefined && sectionsProp !== undefined;
 
-  // في الـ state:
-  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
+  const sections = useMemo(() => {
+    const source = hasParentStoreData ? sectionsProp : fetchedSections;
+    return [...source].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }, [hasParentStoreData, sectionsProp, fetchedSections]);
 
-  // Close on outside click (زي language):
-  // ✅ useEffect مخصص للـ filter
+  const products = hasParentStoreData ? productsProp : fetchedProducts;
+
+  const hasFeaturedWithProducts = useMemo(() => {
+    const filterVal =
+      activeFilter === null || activeFilter === "gold" ? "gold" : activeFilter;
+    return products.some((p) => p.type === filterVal);
+  }, [products, activeFilter]);
+
+  const visibleSections = useMemo(() => {
+    const filterVal =
+      activeFilter === null || activeFilter === "gold" ? "gold" : activeFilter;
+    return sections.filter((s) => {
+      if (s.is_featured) return false;
+      return products.some((p) => p.section === s.id && p.type === filterVal);
+    });
+  }, [sections, products, activeFilter]);
+
+  // Close dropdowns on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (!(e.target as HTMLElement).closest(".filter-selector")) {
@@ -93,49 +124,6 @@ const Header = ({
     return () => document.removeEventListener("click", handler);
   }, [isFilterMenuOpen]);
 
-  /* ── Fetch sections & products ── */
-  useEffect(() => {
-    const fetchSectionsAndProducts = async () => {
-      try {
-        const [sectionsRes, productsRes] = await Promise.all([
-          fetch(SECTION_API_URL),
-          fetch(PRODUCTS_API_URL),
-        ]);
-        const sectionsData: Section[] = await sectionsRes.json();
-        const productsData: Product[] = await productsRes.json();
-
-        if (Array.isArray(sectionsData)) {
-          const sorted = sectionsData.sort((a, b) => a.order - b.order);
-          setSections(sorted);
-
-          if (Array.isArray(productsData)) {
-            setProducts(productsData);
-            const featured = sorted.find((s) => s.is_featured === true);
-            setHasFeaturedWithProducts(
-              featured
-                ? productsData.some((p) => p.section === featured.id)
-                : false,
-            );
-          } else {
-            setHasFeaturedWithProducts(false);
-          }
-        }
-      } catch {
-        setHasFeaturedWithProducts(false);
-      }
-    };
-
-    if (!adminMode) fetchSectionsAndProducts();
-  }, [adminMode]);
-
-  /* ── Scroll detection ── */
-  useEffect(() => {
-    const onScroll = () => setIsScrolled(window.scrollY > 50);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  /* ── Close desktop language menu on outside click ── */
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (!(e.target as HTMLElement).closest(".language-selector")) {
@@ -145,6 +133,49 @@ const Header = ({
     if (isLanguageMenuOpen) document.addEventListener("click", handler);
     return () => document.removeEventListener("click", handler);
   }, [isLanguageMenuOpen]);
+
+  // Close menus & drawer on Escape key
+  useEffect(() => {
+    if (!isDrawerOpen && !isLanguageMenuOpen && !isFilterMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsDrawerOpen(false);
+        setIsLanguageMenuOpen(false);
+        setIsFilterMenuOpen(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isDrawerOpen, isLanguageMenuOpen, isFilterMenuOpen]);
+
+  /* ── Fallback fetch only when Header is rendered without parent store props ── */
+  useEffect(() => {
+    if (adminMode || hasParentStoreData) return;
+
+    const controller = new AbortController();
+
+    Promise.allSettled([
+      fetchSections({ signal: controller.signal }),
+      fetchProducts({ signal: controller.signal }),
+    ]).then(([sectionsResult, productsResult]) => {
+      if (controller.signal.aborted) return;
+      if (sectionsResult.status === "fulfilled" && Array.isArray(sectionsResult.value)) {
+        setFetchedSections(sectionsResult.value);
+      }
+      if (productsResult.status === "fulfilled" && Array.isArray(productsResult.value)) {
+        setFetchedProducts(productsResult.value);
+      }
+    });
+
+    return () => controller.abort();
+  }, [adminMode, hasParentStoreData]);
+
+  /* ── Scroll detection ── */
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 50);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   /* ── Lock body scroll when drawer is open ── */
   useEffect(() => {
@@ -181,7 +212,11 @@ const Header = ({
   };
 
   const openLocation = () => {
-    window.open("https://maps.app.goo.gl/hkd71fpkndTcDMN39", "_blank");
+    window.open(
+      "https://maps.app.goo.gl/hkd71fpkndTcDMN39",
+      "_blank",
+      "noopener,noreferrer",
+    );
     closeDrawer();
   };
 
@@ -200,6 +235,13 @@ const Header = ({
       logout: "تسجيل الخروج",
       location: "موقعنا",
       language: "اللغة",
+      wishlist: "قائمة الأمنيات",
+      cart: "سلة التسوق",
+      openMenu: "فتح القائمة",
+      closeMenu: "إغلاق القائمة",
+      filterByType: "تصفية حسب النوع",
+      changeLanguage: "تغيير اللغة",
+      backToTop: "العودة للأعلى",
     },
     en: {
       home: "Home",
@@ -208,6 +250,13 @@ const Header = ({
       logout: "Logout",
       location: "Our Location",
       language: "Language",
+      wishlist: "Wishlist",
+      cart: "Shopping Cart",
+      openMenu: "Open menu",
+      closeMenu: "Close menu",
+      filterByType: "Filter by type",
+      changeLanguage: "Change language",
+      backToTop: "Back to top",
     },
   };
 
@@ -222,50 +271,47 @@ const Header = ({
         <div className="header-container">
           {/* ── Logo ── */}
           {!adminMode && (
-            <div className="header-logo" onClick={scrollToTop}>
-              {/* موبايل: صورة — ديسكتوب: نص */}
-
+            <button
+              type="button"
+              className="header-logo"
+              onClick={scrollToTop}
+              aria-label={t.backToTop}
+            >
               <img
                 src={LogoImage}
                 alt="ALHUSSIENY"
-                className="header-logo-img"              
+                className="header-logo-img"
               />
-            </div>
+            </button>
           )}
 
           {/* ── Desktop nav ── */}
           {!adminMode && (
-            <nav className="header-nav">
-              <button className="nav-link" onClick={scrollToTop}>
+            <nav className="header-nav" aria-label={language === "ar" ? "التنقل الرئيسي" : "Main navigation"}>
+              <button type="button" className="nav-link" onClick={scrollToTop}>
                 {t.home}
               </button>
 
               {hasFeaturedWithProducts && (
-                <button className="nav-link" onClick={scrollToFeatures}>
+                <button
+                  type="button"
+                  className="nav-link"
+                  onClick={scrollToFeatures}
+                >
                   {t.features}
                 </button>
               )}
 
-              {sections
-                .filter((s) => {
-                  if (s.is_featured) return false;
-                  const filterVal =
-                    activeFilter === null || activeFilter === "gold"
-                      ? "gold"
-                      : activeFilter;
-                  return products.some(
-                    (p) => p.section === s.id && p.type === filterVal,
-                  );
-                })
-                .map((s) => (
-                  <button
-                    key={s.id}
-                    className="nav-link"
-                    onClick={() => scrollToSection(s.id)}
-                  >
-                    {language === "ar" ? s.title_ar : s.title_en}
-                  </button>
-                ))}
+              {visibleSections.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="nav-link"
+                  onClick={() => scrollToSection(s.id)}
+                >
+                  {language === "ar" ? s.title_ar : s.title_en}
+                </button>
+              ))}
             </nav>
           )}
 
@@ -276,62 +322,45 @@ const Header = ({
             {!adminMode && (
               <div className="filter-selector language-selector">
                 <button
-                  className="language-toggle"
-                  style={{
-                    fontSize: "13px",
-                    fontWeight: "700",
-                    color: "#fff",
-                    letterSpacing: "0.5px",
-                    minWidth: "52px",
-                    padding: "0 8px",
-                    background: "rgba(255, 255, 255, 0.15)",
-                    borderRadius: "6px",
-                    backdropFilter: "blur(4px)",
-                    border: "1px solid rgba(255, 255, 255, 0.2)",
-                  }}
+                  type="button"
+                  className="language-toggle filter-toggle-btn"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setIsFilterMenuOpen(!isFilterMenuOpen);
+                    setIsFilterMenuOpen((prev) => !prev);
+                    setIsLanguageMenuOpen(false);
                   }}
-                  aria-label="Filter by type"
+                  aria-label={t.filterByType}
+                  aria-expanded={isFilterMenuOpen}
+                  aria-haspopup="menu"
                   title={activeFilter ?? "gold"}
                 >
-                  {/* أيقونة حسب الفلتر الحالي */}
                   {(activeFilter ?? "gold") === "gold" && (
-                    <span
-                      style={{ fontSize: 13, color: "#fff", fontWeight: "600" }}
-                    >
-                      {language === "ar" ? "ذهب" : "Gold"}
-                    </span>
+                    <span>{language === "ar" ? "ذهب" : "Gold"}</span>
                   )}
                   {activeFilter === "silver" && (
-                    <span
-                      style={{ fontSize: 13, color: "#fff", fontWeight: "600" }}
-                    >
-                      {language === "ar" ? "فضة" : "Silver"}
-                    </span>
+                    <span>{language === "ar" ? "فضة" : "Silver"}</span>
                   )}
                   {activeFilter === "accessories" && (
-                    <span
-                      style={{ fontSize: 13, color: "#fff", fontWeight: "600" }}
-                    >
-                      {language === "ar" ? "إكسسوارات" : "Accessories"}
-                    </span>
+                    <span>{language === "ar" ? "إكسسوارات" : "Accessories"}</span>
                   )}
                 </button>
 
                 {isFilterMenuOpen && (
-                  <div className="language-menu">
+                  <div className="language-menu" role="menu">
                     <button
+                      type="button"
+                      role="menuitem"
                       className={`language-option ${(activeFilter ?? "gold") === "gold" ? "active" : ""}`}
                       onClick={() => {
-                        onFilterChange?.(null);
+                        onFilterChange?.("gold");
                         setIsFilterMenuOpen(false);
                       }}
                     >
                       {language === "ar" ? "ذهب" : "Gold"}
                     </button>
                     <button
+                      type="button"
+                      role="menuitem"
                       className={`language-option ${activeFilter === "silver" ? "active" : ""}`}
                       onClick={() => {
                         onFilterChange?.("silver");
@@ -341,39 +370,50 @@ const Header = ({
                       {language === "ar" ? "فضة" : "Silver"}
                     </button>
                     <button
+                      type="button"
+                      role="menuitem"
                       className={`language-option ${activeFilter === "accessories" ? "active" : ""}`}
                       onClick={() => {
                         onFilterChange?.("accessories");
                         setIsFilterMenuOpen(false);
                       }}
                     >
-                      {language === "ar" ? "إكسسوارات" : "Accessories"}{" "}
+                      {language === "ar" ? "إكسسوارات" : "Accessories"}
                     </button>
                   </div>
                 )}
               </div>
             )}
+
             <div className="language-selector">
               <button
+                type="button"
                 className="language-toggle"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setIsLanguageMenuOpen(!isLanguageMenuOpen);
+                  setIsLanguageMenuOpen((prev) => !prev);
+                  setIsFilterMenuOpen(false);
                 }}
-                aria-label="Change language"
+                aria-label={t.changeLanguage}
+                aria-expanded={isLanguageMenuOpen}
+                aria-haspopup="menu"
               >
                 <FaGlobeAmericas size={24} style={{ color: "#fff" }} />
               </button>
 
               {isLanguageMenuOpen && (
-                <div className="language-menu">
+                <div className="language-menu" role="menu">
                   <button
+                    type="button"
+                    role="menuitem"
                     className={`language-option ${language === "ar" ? "active" : ""}`}
                     onClick={() => handleLanguageChange("ar")}
                   >
                     العربية
                   </button>
                   <button
+                    type="button"
+                    role="menuitem"
                     className={`language-option ${language === "en" ? "active" : ""}`}
                     onClick={() => handleLanguageChange("en")}
                   >
@@ -382,54 +422,55 @@ const Header = ({
                 </div>
               )}
             </div>
+
             {adminMode && onLogout && (
               <button
+                type="button"
                 className="logout-btn"
                 onClick={onLogout}
-                aria-label="Logout"
+                aria-label={t.logout}
               >
                 {t.logout}
               </button>
             )}
+
             {!adminMode && (
-              <div
-                className="wishlist-badge location-badge"
+              <button
+                type="button"
+                className="wishlist-badge location-badge header-icon-btn"
                 onClick={openLocation}
-                style={{ marginRight: "2px", cursor: "pointer" }}
+                aria-label={t.location}
               >
                 <FaMapMarkerAlt
                   size={25}
                   className="wishlist-icon"
                   style={{ color: "#fff" }}
                 />
-              </div>
+              </button>
             )}
 
-            {/* Wishlist heart — always visible */}
             {!adminMode && (
-              <div
-                className="wishlist-badge-heart"
+              <button
+                type="button"
+                className="wishlist-badge-heart header-icon-btn"
                 onClick={() => onWishlistClick?.()}
+                aria-label={`${t.wishlist}${wishlistCount > 0 ? ` (${wishlistCount})` : ""}`}
               >
                 <span className="wishlist-icon">
-                  <FaHeart
-                    color="white"
-                    size={22}
-                    style={{ marginTop: "12px" }}
-                  />
+                  <FaHeart color="white" size={22} />
                 </span>
                 {wishlistCount > 0 && (
                   <span className="wishlist-count">{wishlistCount}</span>
                 )}
-              </div>
+              </button>
             )}
 
-            {/* Cart — always visible */}
             {!adminMode && (
-              <div
-                className="wishlist-badge"
+              <button
+                type="button"
+                className="wishlist-badge header-icon-btn"
                 onClick={() => onCartClick?.()}
-                style={{ marginRight: "2px" }}
+                aria-label={`${t.cart}${cartCount > 0 ? ` (${cartCount})` : ""}`}
               >
                 <FaShoppingCart
                   size={25}
@@ -439,13 +480,15 @@ const Header = ({
                 {cartCount > 0 && (
                   <span className="wishlist-count">{cartCount}</span>
                 )}
-              </div>
+              </button>
             )}
+
             {!adminMode && (
               <button
+                type="button"
                 className="mobile-menu-toggle"
-                onClick={() => setIsDrawerOpen(!isDrawerOpen)}
-                aria-label="Open menu"
+                onClick={() => setIsDrawerOpen((prev) => !prev)}
+                aria-label={t.openMenu}
                 aria-expanded={isDrawerOpen}
               >
                 <span className={`hamburger ${isDrawerOpen ? "active" : ""}`}>
@@ -458,40 +501,43 @@ const Header = ({
           </div>
         </div>
       </header>
+
       {!adminMode && (
         <div
           className={`mobile-drawer ${isDrawerOpen ? "open" : ""}`}
           aria-hidden={!isDrawerOpen}
         >
-          {/* Overlay — tap to close */}
           <div className="mobile-drawer-overlay" onClick={closeDrawer} />
 
-          {/* Panel */}
           <div className="mobile-drawer-panel" dir={isRtl ? "rtl" : "ltr"}>
             <div className="drawer-header">
-              <span className="drawer-brand">El-Saudi</span>
+              <span className="drawer-brand">ALHUSSIENY</span>
               <button
+                type="button"
                 className="drawer-close"
                 onClick={closeDrawer}
-                aria-label="Close menu"
+                aria-label={t.closeMenu}
               >
                 <FaTimes size={18} />
               </button>
             </div>
 
-            {/* ── Navigation section ── */}
             <p className="drawer-section-label">
               {language === "ar" ? "التنقل" : "Navigation"}
             </p>
 
             <div className="drawer-nav">
-              <button className="drawer-nav-link" onClick={scrollToTop}>
+              <button type="button" className="drawer-nav-link" onClick={scrollToTop}>
                 <FaHome size={15} style={{ color: "#d4af37", flexShrink: 0 }} />
                 {t.home}
               </button>
 
               {hasFeaturedWithProducts && (
-                <button className="drawer-nav-link" onClick={scrollToFeatures}>
+                <button
+                  type="button"
+                  className="drawer-nav-link"
+                  onClick={scrollToFeatures}
+                >
                   <FaStar
                     size={14}
                     style={{ color: "#d4af37", flexShrink: 0 }}
@@ -500,47 +546,35 @@ const Header = ({
                 </button>
               )}
 
-              {sections
-                .filter((s) => {
-                  if (s.is_featured) return false;
-                  const filterVal =
-                    activeFilter === null || activeFilter === "gold"
-                      ? "gold"
-                      : activeFilter;
-                  return products.some(
-                    (p) => p.section === s.id && p.type === filterVal,
-                  );
-                })
-                .map((s) => (
-                  <button
-                    key={s.id}
-                    className="drawer-nav-link"
-                    onClick={() => scrollToSection(s.id)}
-                  >
-                    {/* Bullet dot */}
-                    <span
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: "50%",
-                        background: "#d4af37",
-                        flexShrink: 0,
-                        display: "inline-block",
-                      }}
-                    />
-                    {language === "ar" ? s.title_ar : s.title_en}
-                  </button>
-                ))}
+              {visibleSections.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="drawer-nav-link"
+                  onClick={() => scrollToSection(s.id)}
+                >
+                  <span
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: "50%",
+                      background: "#d4af37",
+                      flexShrink: 0,
+                      display: "inline-block",
+                    }}
+                  />
+                  {language === "ar" ? s.title_ar : s.title_en}
+                </button>
+              ))}
             </div>
 
             <div className="drawer-divider" />
 
-            {/* ── Location ── */}
             <p className="drawer-section-label">
               {language === "ar" ? "زيارتنا" : "Visit Us"}
             </p>
 
-            <button className="drawer-location-btn" onClick={openLocation}>
+            <button type="button" className="drawer-location-btn" onClick={openLocation}>
               <FaMapMarkerAlt
                 size={16}
                 style={{ color: "#d4af37", flexShrink: 0 }}
@@ -550,19 +584,20 @@ const Header = ({
 
             <div className="drawer-divider" />
 
-            {/* ── Language ── */}
             <p className="drawer-section-label">
               {language === "ar" ? "اللغة" : "Language"}
             </p>
 
             <div className="drawer-lang-row">
               <button
+                type="button"
                 className={`drawer-lang-btn ${language === "ar" ? "active" : ""}`}
                 onClick={() => handleLanguageChange("ar")}
               >
                 العربية
               </button>
               <button
+                type="button"
                 className={`drawer-lang-btn ${language === "en" ? "active" : ""}`}
                 onClick={() => handleLanguageChange("en")}
               >

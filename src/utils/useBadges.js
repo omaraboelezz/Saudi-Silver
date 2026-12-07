@@ -1,60 +1,96 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { fetchBadges } from './api';
+import { validateBadgesResponse } from './apiClient';
+import { readCache, writeCache, DEFAULT_FRESH_TTL_MS } from './storeCache';
 
-// Module-level cache to prevent multiple fetches across different card instances
-let cachedBadges = null;
-let fetchPromise = null;
+const BADGES_CACHE_KEY = 'badges';
+let memoryBadges = null;
+let memoryBadgesFetchedAt = 0;
+let sharedBadgePromise = null;
 
-const BADGES_API_URL = "https://omarawad9.pythonanywhere.com/api/badges/";
+function loadSharedBadges() {
+  if (!sharedBadgePromise) {
+    sharedBadgePromise = fetchBadges()
+      .then((data) => {
+        const now = Date.now();
+        memoryBadges = data;
+        memoryBadgesFetchedAt = now;
+        writeCache(BADGES_CACHE_KEY, data, { now });
+        return data;
+      })
+      .finally(() => {
+        sharedBadgePromise = null;
+      });
+  }
+  return sharedBadgePromise;
+}
 
 const useBadges = () => {
-  const [badges, setBadges] = useState(cachedBadges || []);
-  const [loading, setLoading] = useState(!cachedBadges);
+  const [badges, setBadges] = useState(() => {
+    if (memoryBadges) return memoryBadges;
+    const cached = readCache(BADGES_CACHE_KEY, {
+      validator: validateBadgesResponse,
+    });
+    if (cached) {
+      memoryBadges = cached.data;
+      return cached.data;
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState(() => memoryBadges === null);
 
   useEffect(() => {
-    // If we already have the cached badges, do not fetch again
-    if (cachedBadges) {
-      return;
+    let isMounted = true;
+    const isMemoryFresh =
+      memoryBadges !== null &&
+      memoryBadgesFetchedAt > 0 &&
+      Date.now() - memoryBadgesFetchedAt < DEFAULT_FRESH_TTL_MS;
+
+    if (isMemoryFresh) {
+      return undefined;
     }
 
-    // If a fetch is not already in progress, start one
-    if (!fetchPromise) {
-      fetchPromise = fetch(BADGES_API_URL)
-        .then(res => res.json())
-        .then(data => {
-          if (Array.isArray(data)) {
-            cachedBadges = data;
-            setBadges(data);
-          }
-        })
-        .catch(err => {
-          // Retry logic can be added here if necessary
-        })
-        .finally(() => {
+    loadSharedBadges()
+      .then((data) => {
+        if (!isMounted) return;
+        setBadges(data);
+      })
+      .catch(() => {
+        // Silent fallback: cards still render product badges using fallback labels
+      })
+      .finally(() => {
+        if (isMounted) {
           setLoading(false);
-        });
-    } else {
-      // If a fetch is currently in progress, wait for it to complete
-      fetchPromise.then(() => {
-        setBadges(cachedBadges || []);
-        setLoading(false);
+        }
       });
-    }
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Retrieve the custom color for a given badge name
-  const getBadgeColor = (badgeName) => {
-    if (!badgeName || !badges || badges.length === 0) return null;
-    const found = badges.find(b => b.name_ar === badgeName || b.name_en === badgeName || b.name === badgeName);
-    return found ? found.color : null;
-  };
+  const getBadgeColor = useCallback(
+    (badgeName) => {
+      if (!badgeName || !badges || badges.length === 0) return null;
+      const found = badges.find(
+        (b) => b.name_ar === badgeName || b.name_en === badgeName || b.name === badgeName,
+      );
+      return found ? found.color : null;
+    },
+    [badges],
+  );
 
-  // Retrieve the localized name for a given badge name
-  const getLocalizedBadgeName = (badgeName, language) => {
-    if (!badgeName || !badges || badges.length === 0) return badgeName;
-    const found = badges.find(b => b.name_ar === badgeName || b.name_en === badgeName || b.name === badgeName);
-    if (!found) return badgeName;
-    return language === 'ar' ? found.name_ar : found.name_en;
-  };
+  const getLocalizedBadgeName = useCallback(
+    (badgeName, language) => {
+      if (!badgeName || !badges || badges.length === 0) return badgeName;
+      const found = badges.find(
+        (b) => b.name_ar === badgeName || b.name_en === badgeName || b.name === badgeName,
+      );
+      if (!found) return badgeName;
+      return language === 'ar' ? found.name_ar : found.name_en;
+    },
+    [badges],
+  );
 
   return { badges, loading, getBadgeColor, getLocalizedBadgeName };
 };

@@ -1,9 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import useWishlist from '../../context/useWishlist';
-import { FaWhatsapp, FaStar, FaRegStar, FaHeart, FaLink, FaShoppingCart, FaMinus, FaPlus, FaShareAlt, FaInstagram } from 'react-icons/fa';
+import {
+  FaWhatsapp,
+  FaStar,
+  FaRegStar,
+  FaHeart,
+  FaRegHeart,
+  FaLink,
+  FaShoppingCart,
+  FaMinus,
+  FaPlus,
+  FaShareAlt,
+  FaInstagram,
+} from 'react-icons/fa';
 import { useCart } from '../../context/CartContext';
-import { FaRegHeart } from 'react-icons/fa';
 import useBadges from '../../utils/useBadges';
+import {
+  getImageUrl,
+  handleImageError,
+  getProductName,
+  getProductDescription,
+  formatPrice,
+  translateBadge,
+  translateStock,
+} from '../../utils/productHelpers';
 import './ProductModal.css';
 
 const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
@@ -15,57 +35,53 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
   const { getBadgeColor, getLocalizedBadgeName } = useBadges();
   const [copySuccess, setCopySuccess] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
-  const [userRating, setUserRating] = useState(0);
   const [hoveredRating, setHoveredRating] = useState(0);
-  const [hasRated, setHasRated] = useState(false);
+  const [ratedMap, setRatedMap] = useState({});
   const [showThankYou, setShowThankYou] = useState(false);
 
+  const thankYouTimerRef = useRef(null);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (thankYouTimerRef.current) clearTimeout(thankYouTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const texts = {
     ar: {
       closeModal: 'إغلاق',
       clickToZoom: 'اضغط للتكبير',
-      reviews: 'تقييم',
       addToWishlist: 'أضف للمفضلة',
       removeFromWishlist: 'إزالة من المفضلة',
       addToCart: 'أضف للسلة',
-      share: 'مشاركة',
       shareProduct: 'مشاركة المنتج',
       copied: 'تم النسخ!',
-      newArrival: 'وصل حديثاً',
-      bestSeller: 'الأكثر مبيعاً',
-      limitedEdition: 'إصدار محدود',
-      inStock: 'متوفر',
-      limitedStock: 'مخزون محدود',
-      outOfStock: 'غير متوفر',
       whatsapp: 'واتساب',
       copyLink: 'نسخ الرابط',
-      copySuccess: '✅ تم النسخ!',
       copyFailed: '❌ فشل النسخ. الرجاء النسخ يدوياً',
-      instagram: 'انستغرام'
+      instagram: 'انستغرام',
+      decreaseQty: 'تقليل الكمية',
+      increaseQty: 'زيادة الكمية',
+      rateStar: 'تقييم',
     },
     en: {
       closeModal: 'Close modal',
       clickToZoom: 'Click to zoom',
-      reviews: 'reviews',
       addToWishlist: 'Add to wishlist',
       removeFromWishlist: 'Remove from wishlist',
       addToCart: 'Add to Cart',
-      share: 'Share',
       shareProduct: 'Share product',
       copied: 'Copied!',
-      newArrival: 'New Arrival',
-      bestSeller: 'Best Seller',
-      limitedEdition: 'Limited Edition',
-      inStock: 'In Stock',
-      limitedStock: 'Limited Stock',
-      outOfStock: 'Out of Stock',
       whatsapp: 'WhatsApp',
       copyLink: 'Copy link',
-      copySuccess: '✅ Copied!',
       copyFailed: '❌ Failed to copy. Please copy manually',
-      instagram: 'Instagram'
-    }
+      instagram: 'Instagram',
+      decreaseQty: 'Decrease quantity',
+      increaseQty: 'Increase quantity',
+      rateStar: 'Rate',
+    },
   };
 
   const t = texts[language] || texts.ar;
@@ -73,33 +89,20 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
   const isWishlisted = isInWishlist(product?.id);
   const customBadgeColor = getBadgeColor(product?.badge);
 
-  const getProductName = () => {
-    if (!product) return '';
-    return language === 'ar'
-      ? (product.name_ar || product.name || 'منتج')
-      : (product.name_en || product.name || 'Product');
-  };
+  const savedRating = (() => {
+    if (!product?.id) return null;
+    if (ratedMap[product.id]) return ratedMap[product.id];
+    try {
+      const stored = localStorage.getItem(`rating_${product.id}`);
+      const num = stored ? Number(stored) : 0;
+      return num > 0 ? num : null;
+    } catch {
+      return null;
+    }
+  })();
 
-  const getProductDescription = () => {
-    if (!product) return '';
-    return language === 'ar'
-      ? (product.description_ar || product.description || '')
-      : (product.description_en || product.description || '');
-  };
-
-  const getImageUrl = () => {
-    if (!product) return '';
-    if (product.image_file) {
-      return product.image_file;
-    }
-    if (product.image_url) {
-      return product.image_url;
-    }
-    if (product.image) {
-      return product.image;
-    }
-    return 'https://via.placeholder.com/800x800?text=No+Image';
-  };
+  const hasRated = Boolean(savedRating);
+  const userRating = savedRating || 5;
 
   const getBadgeClass = (badge) => {
     if (customBadgeColor) return 'badge-custom';
@@ -109,30 +112,28 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
     return 'badge-default';
   };
 
-  const translateBadge = (badge) => {
-    if (badge === 'New Arrival') return t.newArrival;
-    if (badge === 'Best Seller') return t.bestSeller;
-    if (badge === 'Limited Edition') return t.limitedEdition;
+  const getBadgeLabel = (badge) => {
+    if (
+      badge === 'New Arrival' ||
+      badge === 'Best Seller' ||
+      badge === 'Limited Edition'
+    ) {
+      return translateBadge(badge, language);
+    }
     return getLocalizedBadgeName(badge, language);
   };
 
-  const translateStock = (stock) => {
-    if (stock === 'In Stock') return t.inStock;
-    if (stock === 'Limited Stock') return t.limitedStock;
-    if (stock === 'Out of Stock') return t.outOfStock;
-    return stock;
-  };
-
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setQuantity(1);
     setIsZoomed(false);
     setCopySuccess(false);
     setIsShareOpen(false);
+    setHoveredRating(0);
     onClose();
-  };
+  }, [onClose]);
 
-  const handleIncrement = () => setQuantity(prev => prev + 1);
-  const handleDecrement = () => setQuantity(prev => (prev > 1 ? prev - 1 : 1));
+  const handleIncrement = () => setQuantity((prev) => prev + 1);
+  const handleDecrement = () => setQuantity((prev) => (prev > 1 ? prev - 1 : 1));
 
   const handleAddToCart = () => {
     if (!product) return;
@@ -141,39 +142,31 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
     onClose();
   };
 
-  useEffect(() => {
-    if (!product) return;
-    setHoveredRating(0);
-    setUserRating(5);
-    setHasRated(false);
-    const saved = localStorage.getItem(`rating_${product.id}`);
-    if (saved) {
-      setUserRating(Number(saved));
-      setHasRated(true);
-
-      setShowThankYou(true);
-      setTimeout(() => setShowThankYou(false), 3000);
-    } else {
-      setUserRating(5);
-      setHasRated(false);
-    }
-  }, [product?.id]);
-
   const handleRating = (value) => {
-    if (hasRated) return; // ✅ مقدرش تغير تقييمك
-    setUserRating(value);
-    setHasRated(true);
-    localStorage.setItem(`rating_${product.id}`, value);
+    if (!product?.id || hasRated) return;
+    setRatedMap((prev) => ({ ...prev, [product.id]: value }));
+    try {
+      localStorage.setItem(`rating_${product.id}`, String(value));
+    } catch {
+      // Ignore storage quota errors
+    }
 
     setShowThankYou(true);
-    setTimeout(() => setShowThankYou(false), 3000);
+    if (thankYouTimerRef.current) clearTimeout(thankYouTimerRef.current);
+    thankYouTimerRef.current = window.setTimeout(() => setShowThankYou(false), 3000);
   };
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return undefined;
 
     const handleEscape = (e) => {
-      if (e.key === 'Escape') handleClose();
+      if (e.key === 'Escape') {
+        if (isShareOpen) {
+          setIsShareOpen(false);
+        } else {
+          handleClose();
+        }
+      }
     };
 
     document.addEventListener('keydown', handleEscape);
@@ -183,16 +176,38 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
       document.removeEventListener('keydown', handleEscape);
       document.body.style.overflow = 'unset';
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, isShareOpen, handleClose]);
+
+  const triggerCopyFeedback = () => {
+    setCopySuccess(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopySuccess(false), 2000);
+  };
+
+  const fallbackCopyToClipboard = (text) => {
+    const textArea = document.createElement('textarea');
+    textArea.value = text;
+    textArea.style.position = 'fixed';
+    textArea.style.left = '-999999px';
+    document.body.appendChild(textArea);
+    textArea.select();
+
+    try {
+      document.execCommand('copy');
+      triggerCopyFeedback();
+    } catch {
+      alert(`${t.copyFailed}:\n\n${text}`);
+    }
+
+    document.body.removeChild(textArea);
+  };
 
   const handleShare = async (platform) => {
-    const productUrl = `${window.location.origin}?product=${product.id}`;
-    const productName = getProductName();
-    const productDesc = getProductDescription();
+    const productUrl = `${window.location.origin}/?product=${product.id}`;
+    const productName = getProductName(product, language);
+    const productDesc = getProductDescription(product, language);
 
     switch (platform) {
-
       case 'whatsapp': {
         const safeDesc = productDesc
           ? [...productDesc].slice(0, 80).join('') + '...\n\n'
@@ -203,16 +218,12 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
           `──────────\n\n` +
           `💎 *${productName}*\n\n` +
           safeDesc +
-          `💰 Price: *$${product.price ? (Math.ceil(product.price / 5) * 5).toLocaleString() : 0}*\n\n` +
-          `🔥 *Limited Stock - Order Now!*\n\n` +
-          `🌐 View Product :\n${productUrl}\n\n` +
-          `✅ Premium Quality Guaranteed\n` +
-          `✅ Worldwide Shipping Available\n` +
-          `✅ Free Shipping Over $200\n\n` +
+          `💰 Price: *${formatPrice(product.price, language)}*\n\n` +
+          `🌐 View Product:\n${productUrl}\n\n` +
           `📱 *Reply to order or ask questions!*`;
 
         const shareUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(whatsappText)}`;
-        window.open(shareUrl, '_blank');
+        window.open(shareUrl, '_blank', 'noopener,noreferrer');
         break;
       }
 
@@ -221,16 +232,13 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
           `✨ ALHUSSIENY ✨\n` +
           `──────────\n\n` +
           `💎 ${productName}\n\n` +
-          `💰 Price: $${product.price ? (Math.ceil(product.price / 5) * 5).toLocaleString() : 0}\n\n` +
-          `🌐 View Product:\n${productUrl}\n\n` +
-          `✅ Premium Quality Guaranteed\n` +
-          `✅ Worldwide Shipping Available`;
+          `💰 Price: ${formatPrice(product.price, language)}\n\n` +
+          `🌐 View Product:\n${productUrl}`;
 
         if (navigator.clipboard) {
           try {
             await navigator.clipboard.writeText(instaText);
-            setCopySuccess(true);
-            setTimeout(() => setCopySuccess(false), 2000);
+            triggerCopyFeedback();
           } catch {
             fallbackCopyToClipboard(instaText);
           }
@@ -238,8 +246,7 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
           fallbackCopyToClipboard(instaText);
         }
 
-        // أقرب صفحة لـ share مباشرة في Instagram
-        window.open('https://www.instagram.com/direct/new/', '_blank');
+        window.open('https://www.instagram.com/direct/new/', '_blank', 'noopener,noreferrer');
         break;
       }
 
@@ -247,8 +254,7 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
         if (navigator.clipboard) {
           try {
             await navigator.clipboard.writeText(productUrl);
-            setCopySuccess(true);
-            setTimeout(() => setCopySuccess(false), 2000);
+            triggerCopyFeedback();
           } catch {
             fallbackCopyToClipboard(productUrl);
           }
@@ -263,34 +269,16 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
     }
   };
 
-  const fallbackCopyToClipboard = (text) => {
-    const textArea = document.createElement('textarea');
-    textArea.value = text;
-    textArea.style.position = 'fixed';
-    textArea.style.left = '-999999px';
-    document.body.appendChild(textArea);
-    textArea.select();
-
-    try {
-      document.execCommand('copy');
-      setCopySuccess(true);
-      setTimeout(() => setCopySuccess(false), 2000);
-    } catch {
-      alert(`${t.copyFailed}:\n\n${text}`);
-    }
-
-    document.body.removeChild(textArea);
-  };
-
-
   if (!isOpen || !product) return null;
+
+  const productName = getProductName(product, language);
+  const productDescription = getProductDescription(product, language);
 
   const handleBackdropClick = (e) => {
     if (e.target === e.currentTarget) handleClose();
   };
 
   const handleModalContentClick = (e) => {
-    // Close share options when clicking outside the share area
     if (!e.target.closest('.modal-share')) {
       setIsShareOpen(false);
     }
@@ -313,81 +301,94 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
       const y = ((e.clientY - rect.top) / rect.height) * 100;
       setZoomPosition({ x, y });
       setIsZoomed(true);
-    } else setIsZoomed(false);
+    } else {
+      setIsZoomed(false);
+    }
   };
-
-  const formatPrice = (price) => {
-    if (!price) return language === 'ar' ? 'غير متاح' : 'N/A';
-    const formatted = (Math.ceil(price / 5) * 5).toLocaleString();
-    return language === 'ar'
-      ? `${formatted} ج.م`
-      : `EGP ${formatted}`; // add `EGP` prefix for English
-  };
-
 
   return (
-    <div className={`modal-backdrop ${isOpen ? 'modal-open' : ''}`} onClick={handleBackdropClick}>
+    <div
+      className={`modal-backdrop ${isOpen ? 'modal-open' : ''}`}
+      onClick={handleBackdropClick}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="product-modal-title"
+    >
       <div className="modal-content" onClick={handleModalContentClick}>
-
-        <button className="modal-close-button" onClick={handleClose} aria-label={t.closeModal} style={{ fontSize: '35px' }}>
+        <button
+          type="button"
+          className="modal-close-button"
+          onClick={handleClose}
+          aria-label={t.closeModal}
+          style={{ fontSize: '35px' }}
+        >
           &times;
         </button>
 
         <div className="modal-body">
-          {/* Image Section */}
           <div
             className={`modal-image-container ${isZoomed ? 'zoomed' : ''}`}
             onMouseMove={handleImageMouseMove}
             onClick={handleImageClick}
           >
             <img
-              src={getImageUrl()}
-              alt={getProductName()}
+              src={getImageUrl(product, { width: 800 })}
+              alt={productName}
               className="modal-image"
+              onError={handleImageError}
               style={
                 isZoomed
                   ? {
-                    transformOrigin: `${zoomPosition.x}% ${zoomPosition.y}%`,
-                    transform: 'scale(2)',
-                    cursor: 'zoom-out'
-                  }
+                      transformOrigin: `${zoomPosition.x}% ${zoomPosition.y}%`,
+                      transform: 'scale(2)',
+                      cursor: 'zoom-out',
+                    }
                   : { cursor: 'zoom-in' }
               }
             />
             {!isZoomed && <div className="zoom-hint">{t.clickToZoom}</div>}
           </div>
 
-          {/* Info Section */}
           <div className="modal-info">
             <div className="modal-header">
-              <h2 className="modal-title">{getProductName()}</h2>
+              <h2 id="product-modal-title" className="modal-title">
+                {productName}
+              </h2>
             </div>
+
             {(product.badge || product.stock) && (
               <div className="badge-stock-row">
                 {product.badge && (
                   <div
                     className={`modal-badge ${getBadgeClass(product.badge)}`}
-                    style={customBadgeColor ? { backgroundColor: customBadgeColor, color: '#fff', border: 'none' } : {}}
+                    style={
+                      customBadgeColor
+                        ? { backgroundColor: customBadgeColor, color: '#fff', border: 'none' }
+                        : {}
+                    }
                   >
-                    {translateBadge(product.badge)}
+                    {getBadgeLabel(product.badge)}
                   </div>
                 )}
 
                 {product.stock && (
-                  <div className={`modal-stock ${product.stock === 'Limited Stock' ? 'stock-limited' :
-                    product.stock === 'Out of Stock' ? 'stock-out' :
-                      'stock-in'
-                    }`}>
-                    {translateStock(product.stock)}
+                  <div
+                    className={`modal-stock ${
+                      product.stock === 'Limited Stock'
+                        ? 'stock-limited'
+                        : product.stock === 'Out of Stock'
+                          ? 'stock-out'
+                          : 'stock-in'
+                    }`}
+                  >
+                    {translateStock(product.stock, language)}
                   </div>
                 )}
               </div>
             )}
 
+            {productDescription && <p className="modal-description">{productDescription}</p>}
 
-            <p className="modal-description">{getProductDescription()}</p>
-
-            {/* النجوم والقلب */}
             <div className="modal-rating">
               <div className="stars">
                 {[...Array(5)].map((_, index) => {
@@ -395,32 +396,47 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
                   const displayRating = hoveredRating || userRating;
 
                   return (
-                    <span
+                    <button
                       key={index}
+                      type="button"
                       onClick={() => handleRating(starValue)}
                       onMouseEnter={() => !hasRated && setHoveredRating(starValue)}
                       onMouseLeave={() => !hasRated && setHoveredRating(0)}
-                      style={{ cursor: hasRated ? 'default' : 'pointer' }}
+                      disabled={hasRated}
+                      aria-label={`${t.rateStar} ${starValue}/5`}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        display: 'inline-flex',
+                        cursor: hasRated ? 'default' : 'pointer',
+                      }}
                     >
                       {displayRating >= starValue ? (
-                        <FaStar style={{ color: '#FFD700' }} /> // ✅ دايماً دهبي
+                        <FaStar style={{ color: '#FFD700' }} />
                       ) : (
                         <FaRegStar style={{ color: '#FFD700' }} />
                       )}
-                    </span>
+                    </button>
                   );
                 })}
               </div>
               <span className="rating-count">
                 {showThankYou && hasRated
-                  ? (language === 'ar' ? `شكراً! قيّمت بـ ${userRating}/5` : `Thanks! You rated ${userRating}/5`)
+                  ? language === 'ar'
+                    ? `شكراً! قيّمت بـ ${userRating}/5`
+                    : `Thanks! You rated ${userRating}/5`
                   : hasRated
-                    ? (language === 'ar' ? ` تقييمك ${userRating}/5` : ` Your rating ${userRating}/5`)
-                    : (language === 'ar' ? ' قيّم هذا المنتج' : ' Rate this product')
-                }
+                    ? language === 'ar'
+                      ? `تقييمك ${userRating}/5`
+                      : `Your rating ${userRating}/5`
+                    : language === 'ar'
+                      ? 'قيّم هذا المنتج'
+                      : 'Rate this product'}
               </span>
 
               <button
+                type="button"
                 className={`modal-wishlist-button ${isWishlisted ? 'active' : ''}`}
                 onClick={() => toggleWishlist(product)}
                 aria-label={isWishlisted ? t.removeFromWishlist : t.addToWishlist}
@@ -429,73 +445,109 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
               </button>
             </div>
 
-            {/* السعر والـ Quantity في نفس الصف */}
             <div className="price-quantity-row">
-
               <div className="quantity-selector">
-                <button onClick={handleDecrement} disabled={quantity <= 1} type="button">
+                <button
+                  onClick={handleDecrement}
+                  disabled={quantity <= 1}
+                  type="button"
+                  aria-label={t.decreaseQty}
+                >
                   <FaMinus size={10} />
                 </button>
                 <span>{quantity}</span>
-                <button onClick={handleIncrement} type="button">
+                <button
+                  onClick={handleIncrement}
+                  type="button"
+                  aria-label={t.increaseQty}
+                >
                   <FaPlus size={10} />
                 </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center' }}>
-                <p className="modal-price" style={{ margin: 0 }}>{formatPrice(Math.ceil(product.price))}</p>
-                {product.show_weight !== false && product.weight && parseFloat(product.weight) > 0 && (
-                  <p className="modal-weight" style={{ fontSize: '1rem', color: '#666', margin: '4px 0 0 0', fontWeight: '500' }}>
-                    {language === 'ar' ? `الوزن: ${product.weight} جرام` : `Weight: ${product.weight}g`}
-                  </p>
-                )}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'flex-end',
+                  justifyContent: 'center',
+                }}
+              >
+                <p className="modal-price" style={{ margin: 0 }}>
+                  {formatPrice(Math.ceil(Number(product.price) || 0), language)}
+                </p>
+                {product.show_weight !== false &&
+                  product.weight &&
+                  parseFloat(product.weight) > 0 && (
+                    <p
+                      className="modal-weight"
+                      style={{
+                        fontSize: '1rem',
+                        color: '#666',
+                        margin: '4px 0 0 0',
+                        fontWeight: '500',
+                      }}
+                    >
+                      {language === 'ar'
+                        ? `الوزن: ${product.weight} جرام`
+                        : `Weight: ${product.weight}g`}
+                    </p>
+                  )}
               </div>
-
-
             </div>
 
-            {/* Add to Cart + Share */}
-            <div className="modal-actions" >
+            <div className="modal-actions">
               <div className="modal-actions-row">
-                <button className="add-to-cart-btn" style={{ minWidth: "40%", maxWidth: "10vw" }} onClick={handleAddToCart}>
+                <button
+                  type="button"
+                  className="add-to-cart-btn"
+                  onClick={handleAddToCart}
+                >
                   <FaShoppingCart size={18} />
                   <span>{t.addToCart}</span>
                 </button>
 
                 <div className="modal-share">
-                  {/* Share button — always rendered to hold its space */}
                   <button
-                    className="share-main-btn"
-                    style={{
-                      visibility: isShareOpen ? 'hidden' : 'visible',
-                      pointerEvents: isShareOpen ? 'none' : 'auto'
-                    }}
+                    type="button"
+                    className={`share-main-btn ${isShareOpen ? 'active' : ''}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setIsShareOpen(true);
+                      setIsShareOpen((prev) => !prev);
                     }}
                     aria-label={t.shareProduct}
+                    aria-expanded={isShareOpen}
                   >
                     <FaShareAlt size={18} />
                   </button>
 
-                  {/* Share options — uses .share-options CSS (position: absolute, bottom: 60px, left: 0) */}
                   {isShareOpen && (
                     <div
                       className="share-options"
                       onClick={(e) => e.stopPropagation()}
                     >
-
-                      <button onClick={() => handleShare('whatsapp')} title={t.whatsapp}>
+                      <button
+                        type="button"
+                        onClick={() => handleShare('whatsapp')}
+                        title={t.whatsapp}
+                        aria-label={t.whatsapp}
+                      >
                         <FaWhatsapp size={18} />
                       </button>
 
-                      <button onClick={() => handleShare('instagram')} title={t.instagram}>
+                      <button
+                        type="button"
+                        onClick={() => handleShare('instagram')}
+                        title={t.instagram}
+                        aria-label={t.instagram}
+                      >
                         <FaInstagram size={18} />
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => handleShare('copy')}
                         title={t.copyLink}
+                        aria-label={t.copyLink}
                         style={{ position: 'relative' }}
                       >
                         <FaLink size={18} />
@@ -514,21 +566,18 @@ const ProductModal = ({ product, isOpen, onClose, language = 'ar' }) => {
                               fontWeight: '600',
                               whiteSpace: 'nowrap',
                               animation: 'fadeInOut 2s ease-in-out',
-                              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)'
+                              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
                             }}
                           >
                             {t.copied}
                           </span>
                         )}
                       </button>
-
-
                     </div>
                   )}
                 </div>
               </div>
             </div>
-
           </div>
         </div>
       </div>

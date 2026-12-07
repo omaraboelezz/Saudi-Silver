@@ -59,14 +59,20 @@ const ProductCarousel = ({ products, onProductClick, language = 'ar', sectionTit
   };
 
   // ✅ Auto-slide - يشتغل مرة واحدة بس، يقرأ من الـ refs
- useEffect(() => {
-  autoSlideRef.current = setInterval(() => {
-    if (
-      carouselRef.current &&
-      !isHoveredRef.current &&
-      !isDraggingRef.current &&
-      !isUserScrollingRef.current
-    ) {
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return undefined;
+
+    autoSlideRef.current = setInterval(() => {
+      if (
+        !document.hidden &&
+        carouselRef.current &&
+        !isHoveredRef.current &&
+        !isDraggingRef.current &&
+        !isUserScrollingRef.current
+      ) {
       const carousel = carouselRef.current;
       const cardWidth = carousel.querySelector('.carousel-card-wrapper')?.offsetWidth || 300;
       const gap = 32;
@@ -183,6 +189,7 @@ const ProductCarousel = ({ products, onProductClick, language = 'ar', sectionTit
         <h2 className="carousel-title">{getTitle()}</h2>
         <div className="carousel-wrapper">
           <button
+            type="button"
             className="carousel-button carousel-button-left"
             onClick={scrollLeftHandler}
             aria-label={t.scrollLeft}
@@ -212,6 +219,7 @@ const ProductCarousel = ({ products, onProductClick, language = 'ar', sectionTit
             ))}
           </div>
           <button
+            type="button"
             className="carousel-button carousel-button-right"
             onClick={scrollRightHandler}
             aria-label={t.scrollRight}

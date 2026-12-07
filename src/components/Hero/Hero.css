@@ -81,69 +81,6 @@
   animation: revealUp 1.7s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-
-.modal-share {
-  position: relative;
-  margin-top: 1.5rem;
-}
-
-/* زر الشير الأساسي */
-.share-main-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #111;
-  color: #fff;
-  border: 1px solid #333;
-  padding: 10px 16px;
-  border-radius: 30px;
-  cursor: pointer;
-  font-weight: 500;
-  transition: all 0.3s ease;
-}
-
-.share-main-btn:hover {
-  background: #1a1a1a;
-  transform: translateY(-1px);
-}
-
-/* القائمة */
-.share-options {
-  position: absolute;
-  bottom: 80%;
-  left: 0;
-  display: flex;
-  gap: 10px;
-  background: #0f0f0f;
-  padding: 10px 12px;
-  border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-  animation: shareFadeUp 0.25s ease;
-}
-
-/* أزرار الشير */
-.share-options button {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: none;
-  background: #1a1a1a;
-  color: #fff;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.25s ease;
-}
-
-.share-options button:hover {
-  background: #d4af37;
-  color: #000;
-  transform: translateY(-2px);
-}
-
-
-
 .hero-cta-wrapper {
   margin-top: 2rem;
   display: inline-flex;
@@ -291,19 +228,6 @@
 }
 
 /* Animations */
-@keyframes shareFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.95);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-
 @keyframes revealUp {
   from {
     opacity: 0;

@@ -37,6 +37,7 @@ html {
 body {
   margin: 0;
   min-width: 320px;
+  overflow-x: clip;
   font-family: 'Cairo', sans-serif;
   background-color: var(--white);
   color: var(--charcoal);
@@ -71,8 +72,14 @@ button {
   font-family: inherit;
   cursor: pointer;
   border: none;
-  outline: none;
   transition: all 0.3s ease;
+}
+
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--gold-primary);
+  outline-offset: 2px;
 }
 
 /* Images */
@@ -140,4 +147,18 @@ html.scrolling::-webkit-scrollbar-thumb {
 ::-moz-selection {
   background-color: #ffd900bc;
   color: #1a1a1a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

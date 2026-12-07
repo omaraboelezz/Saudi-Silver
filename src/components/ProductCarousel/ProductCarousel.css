@@ -156,7 +156,7 @@
   }
 
   .carousel-card-wrapper {
-    width: 260px;
+    width: min(260px, 75vw);
   }
 
   .carousel-button {

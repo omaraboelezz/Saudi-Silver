@@ -10,6 +10,7 @@ import {
 } from "@ant-design/icons";
 import "./Admin.css";
 import { fetchWithAuth } from "../utils/api";
+import { PLACEHOLDER_IMAGE, handleImageError } from "../utils/productHelpers";
 import { Tooltip } from "antd";
 
 import translations from "../pages/translate.json";
@@ -222,7 +223,16 @@ const Admin = ({ language, onLanguageChange, navigate, onLogout }) => {
     };
     document.addEventListener("keydown", handleEsc);
     return () => document.removeEventListener("keydown", handleEsc);
-  }, [showProductModal, showSectionModal, showEditOrderModal]);
+  }, [
+    showProductModal,
+    showSectionModal,
+    showEditOrderModal,
+    setShowProductModal,
+    setShowSectionModal,
+    setShowEditOrderModal,
+    setSectionFormData,
+    setEditingSectionId,
+  ]);
 
   // ── Search helpers ─────────────────────────────────────────────────────────
   const handleSearch = (selectedKeys, confirm, dataIndex) => {
@@ -1317,8 +1327,9 @@ const Admin = ({ language, onLanguageChange, navigate, onLogout }) => {
                           <div key={product.id || product._id}
                             style={{ background: "white", padding: 12, borderRadius: 8, border: "1px solid #e0e0e0", display: "flex", flexDirection: "column", gap: 8, width: 160, height: 320, overflow: "hidden", boxSizing: "border-box" }}>
                             <img
-                              src={product.image || product.image_url || product.image_file || "https://via.placeholder.com/150"}
+                              src={product.image || product.image_url || product.image_file || PLACEHOLDER_IMAGE}
                               alt={language === "ar" ? product.name_ar : product.name_en}
+                              onError={handleImageError}
                               style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 6, flexShrink: 0 }}
                             />
                             <strong style={{ fontSize: 13, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", lineHeight: 1.3, minHeight: 34 }}>
@@ -1448,7 +1459,7 @@ const Admin = ({ language, onLanguageChange, navigate, onLogout }) => {
                       <span style={{ display: "inline-block", width: "fit-content", background: "#ff9800", color: "white", padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600 }}>
                         ⚠️ {language === "ar" ? "بدون قسم" : "No Section"}
                       </span>
-                      <img src={product.image || product.image_url || "https://via.placeholder.com/250"} alt="" style={{ width: "100%", height: 200, objectFit: "cover", borderRadius: 8 }} />
+                      <img src={product.image || product.image_url || PLACEHOLDER_IMAGE} alt="" onError={handleImageError} style={{ width: "100%", height: 200, objectFit: "cover", borderRadius: 8 }} />
                       {product.badge && (
                         <span style={{ display: "inline-block", width: "fit-content", background: "#667eea", color: "white", padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600 }}>{product.badge}</span>
                       )}
