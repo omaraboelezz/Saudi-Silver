@@ -3,6 +3,7 @@
   padding: 5rem 2rem;
   background: #fff;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .container {
@@ -84,7 +85,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .product-grid-section {
     padding: 2rem 1rem;
   }

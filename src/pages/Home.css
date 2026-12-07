@@ -75,7 +75,7 @@
 }
 
 /* Mobile */
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .loader-ring {
     width: 45px;
     height: 45px;

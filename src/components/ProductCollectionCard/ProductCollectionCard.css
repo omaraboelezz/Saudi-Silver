@@ -390,7 +390,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .product-collection-image-container {
     height: 240px;
   }

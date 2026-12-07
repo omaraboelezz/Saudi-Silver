@@ -145,7 +145,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .product-carousel-section {
     padding: 2rem 0;
   }
